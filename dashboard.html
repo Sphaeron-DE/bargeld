@@ -623,8 +623,8 @@ tr:hover td{background:var(--hover-row)}
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <span class="pill" id="invBtcPricePill" title="Live-Kurs über Kraken (Klick zum Aktualisieren)" style="cursor:pointer">₿ Lädt Kurs…</span>
         <span class="pill ok" id="invVaultPill" title="Ende-zu-Ende AES-256-GCM verschlüsselt">🔐 Tresor</span>
-        <input type="file" id="invXmlFile" accept=".xml" style="display:none">
-        <button class="btn" id="btnInvImportXml">📂 XML importieren</button>
+        <input type="file" id="invXmlFile" accept=".xml,.csv" style="display:none">
+        <button class="btn" id="btnInvImportXml">📂 XML / CSV importieren</button>
         <button class="btn primary" id="btnInvAddTx">+ BTC-Kauf</button>
       </div>
     </div>
@@ -2220,17 +2220,24 @@ tr:hover td{background:var(--hover-row)}
     }
   }
 
-  /* ---------- Portfolio Performance XML Parser (100% lokal im Browser) ---------- */
+  /* ---------- Portfolio Performance XML & Börsen-CSV Parser (21bitcoin / Pocket) ---------- */
   function parsePortfolioPerformanceXml(xmlText){
     const doc = new DOMParser().parseFromString(xmlText, "application/xml");
     if (doc.querySelector("parsererror")) throw new Error("Ungültige XML-Datei");
     const prices = {};
     const hvpi = {};
-    doc.querySelectorAll("securities > security").forEach(sec => {
+    const btcSecIndices = new Set();
+    const btcSecUuids = new Set();
+    doc.querySelectorAll("securities > security").forEach((sec, idx) => {
       const name = (sec.querySelector("name")?.textContent || "").toLowerCase();
       const ticker = (sec.querySelector("tickerSymbol")?.textContent || "").toLowerCase();
-      const isBtc = name.includes("bitcoin") || ticker.includes("xbt") || ticker.includes("btc");
+      const uuid = (sec.querySelector("uuid")?.textContent || "").trim();
+      const isBtc = name === "bitcoin" || (name.includes("bitcoin") && !name.includes("cash")) || ticker.includes("xbt") || ticker.includes("btc");
       const isHvpi = name.includes("hvpi") || name.includes("inflation") || name.includes("verbraucherpreis");
+      if (isBtc) {
+        btcSecIndices.add(idx + 1); // XStream 1-basiert: security (für 1) oder security[N]
+        if (uuid) btcSecUuids.add(uuid);
+      }
       sec.querySelectorAll("prices > price").forEach(p => {
         const t = p.getAttribute("t") || "";
         const v = Number(p.getAttribute("v") || 0) / 1e8;
@@ -2243,6 +2250,17 @@ tr:hover td{background:var(--hover-row)}
 
     const txs = [];
     doc.querySelectorAll("portfolio-transaction").forEach(tx => {
+      const secEl = tx.querySelector(":scope > security");
+      const ref = secEl?.getAttribute("reference") || "";
+      if (btcSecIndices.size > 0 && secEl) {
+        let matchesBtc = false;
+        btcSecIndices.forEach(n => {
+          if (n === 1 && (ref.endsWith("/security") || ref.endsWith("security[1]"))) matchesBtc = true;
+          else if (ref.endsWith(`security[${n}]`)) matchesBtc = true;
+        });
+        btcSecUuids.forEach(u => { if (ref.includes(u)) matchesBtc = true; });
+        if (!matchesBtc) return; // ETFs / Aktien / Altcoins überspringen!
+      }
       const type = (tx.querySelector(":scope > type")?.textContent || "").trim();
       if (!["BUY","SELL","DELIVERY_INBOUND","DELIVERY_OUTBOUND"].includes(type)) return;
       const dateRaw = (tx.querySelector(":scope > date")?.textContent || "").slice(0, 10);
@@ -2265,6 +2283,104 @@ tr:hover td{background:var(--hover-row)}
       txs.push({ id, date: dateRaw, type: normType, eur: Math.round(amountEur*100)/100, fee: Math.round(fee*100)/100, tax: Math.round(tax*100)/100, otherCost: 0, btc, price, note });
     });
     return { txs, prices, hvpi };
+  }
+
+  function parseCsvLine(line, delim){
+    const out = []; let cur = "", q = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') { q = !q; continue; }
+      if (ch === delim && !q) { out.push(cur.trim()); cur = ""; continue; }
+      cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  }
+
+  function parseFlexNum(s){
+    s = String(s || "").replace(/[€\s\u00a0]/g, "");
+    if (!s) return 0;
+    if (s.includes(",") && s.includes(".")) {
+      s = s.lastIndexOf(",") > s.lastIndexOf(".") ? s.replace(/\./g, "").replace(",", ".") : s.replace(/,/g, "");
+    } else if (s.includes(",")) {
+      s = s.replace(",", ".");
+    }
+    return parseFloat(s) || 0;
+  }
+
+  function parseFlexDate(s){
+    s = String(s || "").trim();
+    let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); // US m/d/yy (21bitcoin / Pocket)
+    if (m) {
+      const y = m[3].length === 2 ? "20" + m[3] : m[3];
+      return `${y}-${m[1].padStart(2,"0")}-${m[2].padStart(2,"0")}`;
+    }
+    m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+    if (m) return `${m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+    return "";
+  }
+
+  function parseExchangeCsv(csvText){
+    const lines = csvText.split(/\r?\n/).filter(l => l.trim());
+    if (lines.length < 2) throw new Error("Leere CSV-Datei");
+    const delim = lines[0].split(";").length > lines[0].split(",").length ? ";" : ",";
+    const hdr = parseCsvLine(lines[0], delim).map(h => h.toLowerCase());
+    const idx = name => hdr.indexOf(name);
+    const txs = [];
+
+    // 1) 21bitcoin Format: exchange_name, transaction_date, buy_asset, buy_amount, sell_asset, sell_amount, fee_asset, fee_amount, transaction_type
+    if (idx("transaction_type") >= 0 && idx("buy_asset") >= 0) {
+      for (let i = 1; i < lines.length; i++) {
+        const c = parseCsvLine(lines[i], delim);
+        const typ = (c[idx("transaction_type")] || "").toLowerCase();
+        if (typ !== "trade") continue;
+        const bA = c[idx("buy_asset")], sA = c[idx("sell_asset")];
+        const bAmt = parseFlexNum(c[idx("buy_amount")]), sAmt = parseFlexNum(c[idx("sell_amount")]);
+        const fA = c[idx("fee_asset")], fAmt = parseFlexNum(c[idx("fee_amount")]);
+        const dt = parseFlexDate(c[idx("transaction_date")]);
+        if (!dt) continue;
+        if (bA === "BTC" && sA === "EUR") {
+          const fee = fA === "EUR" ? fAmt : 0;
+          const total = Math.round((sAmt + fee) * 100) / 100;
+          const price = bAmt > 0 ? Math.round((sAmt / bAmt) * 100) / 100 : 0;
+          const note = c[idx("note")] || "21bitcoin";
+          txs.push({ id: `${dt}|BUY|${total.toFixed(2)}|${Math.round(bAmt*1e8)}`, date: dt, type: "BUY", eur: total, fee: Math.round(fee*100)/100, tax: 0, otherCost: 0, btc: bAmt, price, note });
+        } else if (sA === "BTC" && bA === "EUR") {
+          const fee = fA === "EUR" ? fAmt : 0;
+          const total = Math.round(bAmt * 100) / 100;
+          const price = sAmt > 0 ? Math.round(((bAmt + fee) / sAmt) * 100) / 100 : 0;
+          const note = c[idx("note")] || "21bitcoin";
+          txs.push({ id: `${dt}|SELL|${total.toFixed(2)}|${Math.round(sAmt*1e8)}`, date: dt, type: "SELL", eur: total, fee: Math.round(fee*100)/100, tax: 0, otherCost: 0, btc: sAmt, price, note });
+        }
+      }
+      return { txs, prices: {}, hvpi: {} };
+    }
+
+    // 2) Pocket Bitcoin Format: type, date, ..., cost.amount, fee.amount, value.amount
+    const iType = idx("type");
+    const iDate = idx("date");
+    const iCost = hdr.findIndex(h => h === "cost.amount" || h === "cost,amount");
+    const iFee = hdr.findIndex(h => h === "fee.amount" || h === "fee,amount");
+    const iVal = hdr.findIndex(h => h === "value.amount" || h === "value,amount");
+    if (iType >= 0 && iDate >= 0 && iCost >= 0 && iVal >= 0) {
+      for (let i = 1; i < lines.length; i++) {
+        const c = parseCsvLine(lines[i], delim);
+        if ((c[iType] || "").toLowerCase() !== "exchange") continue;
+        const dt = parseFlexDate(c[iDate]);
+        const cost = parseFlexNum(c[iCost]);
+        const fee = iFee >= 0 ? parseFlexNum(c[iFee]) : 0;
+        const btc = parseFlexNum(c[iVal]);
+        if (!dt || !btc) continue;
+        const total = Math.round((cost + fee) * 100) / 100;
+        const price = Math.round((cost / btc) * 100) / 100;
+        txs.push({ id: `${dt}|BUY|${total.toFixed(2)}|${Math.round(btc*1e8)}`, date: dt, type: "BUY", eur: total, fee: Math.round(fee*100)/100, tax: 0, otherCost: 0, btc, price, note: "Pocket Bitcoin" });
+      }
+      return { txs, prices: {}, hvpi: {} };
+    }
+
+    throw new Error("CSV-Format nicht erkannt (unterstützt: 21bitcoin & Pocket Bitcoin CSV sowie Portfolio Performance XML)");
   }
 
   /* ---------- Finanzmathematik: XIRR (Interner Zinsfuß p. a.) & FIFO 1-Jahres-Steuer ---------- */
@@ -2666,7 +2782,8 @@ tr:hover td{background:var(--hover-row)}
     if (!file) return;
     try {
       const txt = await file.text();
-      const parsed = parsePortfolioPerformanceXml(txt);
+      const isXml = file.name.toLowerCase().endsWith(".xml") || txt.trim().startsWith("<");
+      const parsed = isXml ? parsePortfolioPerformanceXml(txt) : parseExchangeCsv(txt);
       const target = invState.data.portfolios[invState.activePf];
       const existing = new Set(target.map(x => x.id));
       let added = 0;
