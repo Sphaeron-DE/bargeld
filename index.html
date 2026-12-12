@@ -159,6 +159,13 @@ i.s1{background:var(--s1)} i.s2{background:var(--s2)}
 .cc .avg span{position:absolute;right:0;top:-14px;font-size:10px;color:var(--muted);background:var(--card);padding:0 3px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(90px + var(--safe-bot));background:#000c;padding:10px 16px;border-radius:12px;z-index:50;font-size:15px}
 .ver{color:var(--muted);font-size:12px;text-align:center;margin:20px}
+.pie-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin:0 0 14px;display:flex;align-items:center;gap:14px}
+.pie-card svg{flex:none;width:104px;height:104px}
+.pie-leg{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.pie-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px}
+.pie-lbl{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pie-dot{width:9px;height:9px;border-radius:50%;flex:none}
+.pie-val{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -186,6 +193,7 @@ i.s1{background:var(--s1)} i.s2{background:var(--s2)}
       <span id="backupText"></span>
       <button id="bannerBackup">Sichern</button>
     </div>
+    <div id="catPie" class="pie-card hidden"></div>
     <div id="list"></div>
   </main>
   <button class="fab" id="addBtn">+ Eintrag</button>
@@ -255,15 +263,15 @@ i.s1{background:var(--s1)} i.s2{background:var(--s2)}
   <div class="sec">
     <h2>Finanzguru</h2>
     <p>Export aus Finanzguru (xlsx) auswählen. Die Buchungen landen im Blatt „Finanzguru“ deiner Haushaltsbuch-Tabelle, schon vorhandene werden übersprungen.</p>
-    <button class="btn" id="fgBtn">Finanzguru-Export einlesen</button>
-    <input type="file" id="fgFile" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden">
+    <label for="fgFile" class="btn" id="fgBtn" style="display:block;text-align:center">Finanzguru-Export einlesen</label>
+    <input type="file" id="fgFile" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
     <p id="fgStatus"></p>
   </div>
   <div class="sec">
     <h2>Wiederherstellen</h2>
     <p>Liest eine Sicherung (CSV) ein. Vorhandene Einträge werden nicht doppelt angelegt.</p>
     <button class="btn alt" id="importBtn">Sicherung einlesen</button>
-    <input type="file" id="importFile" accept=".csv,text/csv,text/plain" class="hidden">
+    <input type="file" id="importFile" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0">
   </div>
   <div class="sec">
     <h2>Kategorien Ausgaben</h2>
@@ -396,6 +404,8 @@ function renderHome(){
   const bal = inc-out, sb = $("#sBal");
   sb.textContent = eur(bal); sb.className = bal<0 ? "neg" : "pos";
 
+  renderCatPie(items, out);
+
   const list = $("#list");
   if(!items.length){ list.innerHTML = `<div class="empty">Noch keine Einträge in diesem Monat.</div>`; }
   else{
@@ -417,6 +427,43 @@ function renderHome(){
     list.innerHTML = html;
   }
   renderBanner();
+}
+
+function renderCatPie(items, totalOut){
+  const box = $("#catPie");
+  if(!box) return;
+  const outItems = items.filter(e => e.type === "out" && e.cents > 0);
+  if(!outItems.length || !totalOut){ box.classList.add("hidden"); box.innerHTML = ""; return; }
+  const map = {};
+  outItems.forEach(e => {
+    const c = catById(e.cat) || { id: e.cat, name: e.catName || "?", icon: "❓", color: "#7b8b80" };
+    if(!map[c.id]) map[c.id] = { name: c.name, icon: c.icon, color: c.color, cents: 0 };
+    map[c.id].cents += e.cents;
+  });
+  const slices = Object.values(map).sort((a,b) => b.cents - a.cents);
+  const R = 40, C = 52, CIRC = 2 * Math.PI * R;
+  let offset = 0;
+  const arcs = slices.map(s => {
+    const len = (s.cents / totalOut) * CIRC;
+    const el = `<circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="${s.color}" stroke-width="16" stroke-dasharray="${len.toFixed(2)} ${CIRC.toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${C} ${C})"/>`;
+    offset += len;
+    return el;
+  }).join("");
+  const top = slices.slice(0, 5);
+  const restCents = slices.slice(5).reduce((a,s) => a + s.cents, 0);
+  const leg = top.map(s => {
+    const pct = Math.round((s.cents / totalOut) * 100);
+    return `<div class="pie-row"><span class="pie-lbl"><span class="pie-dot" style="background:${s.color}"></span><span>${s.icon} ${esc(s.name)}</span></span><span class="pie-val">${eur(s.cents)} <small style="color:var(--muted);font-weight:400">(${pct}%)</small></span></div>`;
+  }).join("") + (restCents > 0 ? `<div class="pie-row"><span class="pie-lbl"><span class="pie-dot" style="background:var(--muted)"></span><span>Weitere</span></span><span class="pie-val">${eur(restCents)}</span></div>` : "");
+  box.innerHTML = `
+    <svg viewBox="0 0 104 104" aria-label="Ausgaben nach Kategorie">
+      <circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="var(--line)" stroke-width="16"/>
+      ${arcs}
+      <text x="${C}" y="${C+4}" text-anchor="middle" fill="var(--txt)" font-size="11" font-weight="700">${Math.round(totalOut/100)} €</text>
+    </svg>
+    <div class="pie-leg">${leg}</div>
+  `;
+  box.classList.remove("hidden");
 }
 
 function renderBanner(){
@@ -782,9 +829,8 @@ function loadXLSX(){
   });
 }
 const cellOut = v => v instanceof Date ? isoDate(v) : (v===undefined||v===null ? "" : v);
-$("#fgBtn").onclick = ()=>{
-  if(!db.sheetUrl){ toast("Zuerst Google Sheets einrichten."); return; }
-  $("#fgFile").click();
+$("#fgBtn").onclick = ev => {
+  if(!db.sheetUrl){ ev.preventDefault(); toast("Zuerst Google Sheets einrichten."); }
 };
 $("#fgFile").onchange = async ev => {
   const f = ev.target.files[0]; ev.target.value=""; if(!f) return;
