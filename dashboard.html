@@ -233,7 +233,7 @@ button,input,select{font:inherit;color:inherit}
 /* Forms & Simulator */
 .field{margin-bottom:12px}
 .field label{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);font-weight:600;margin-bottom:5px}
-.field input[type="text"],.field input[type="number"],.field select,.field input[type="date"]{
+.field input[type="text"],.field input[type="number"],.field input[type="password"],.field select,.field input[type="date"]{
   width:100%;padding:9px 11px;border-radius:9px;border:1px solid var(--border-hi);
   background:var(--bg);color:var(--text);outline:none;
 }
@@ -320,6 +320,37 @@ tr:hover td{background:var(--hover-row)}
   font-size:13px;color:var(--muted);margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;
 }
 
+/* Lock Screen Overlay */
+.lock-overlay{
+  position:fixed;inset:0;z-index:100;
+  background:var(--bg);
+  display:none;place-items:center;padding:20px;
+}
+.lock-overlay.open{display:grid}
+.lock-card{
+  background:var(--surface);border:1px solid var(--border-hi);border-radius:18px;
+  width:100%;max-width:410px;padding:28px 26px;box-shadow:0 24px 64px rgba(0,0,0,.5);
+  text-align:center;
+}
+.lock-icon{
+  width:62px;height:62px;border-radius:18px;margin:0 auto 14px;
+  background:linear-gradient(135deg,#10b981,#047857);display:grid;place-items:center;font-size:28px;
+  box-shadow:0 6px 20px rgba(16,185,129,.32);
+}
+.lock-card h2{margin:0 0 6px;font-size:20px}
+.lock-card p{margin:0 0 18px;color:var(--muted);font-size:13px}
+.lock-err{color:var(--neg);font-size:12px;min-height:18px;margin-top:6px;font-weight:600}
+
+/* Investitionen Tab */
+.inv-bar{
+  display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px;
+}
+.kpi-grid-5{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:18px}
+.tax-bar{height:8px;border-radius:999px;background:var(--track-bg);overflow:hidden;margin-top:8px}
+.tax-fill{height:100%;background:var(--accent);border-radius:999px}
+@media (max-width:1200px){.kpi-grid-5{grid-template-columns:repeat(3,1fr)}}
+@media (max-width:760px){.kpi-grid-5{grid-template-columns:1fr}}
+
 @media (max-width:1100px){
   .kpi-grid{grid-template-columns:repeat(2,1fr)}
   .grid-main,.grid-sim,.grid-2{grid-template-columns:1fr}
@@ -350,12 +381,14 @@ tr:hover td{background:var(--hover-row)}
     <button class="active" data-tab="overview">Übersicht & Ampel</button>
     <button data-tab="forecast">Forecast & Simulator</button>
     <button data-tab="raten">Raten & Geplant</button>
+    <button data-tab="invest">Investitionen</button>
     <button data-tab="year">Jahresverlauf</button>
   </nav>
 
   <div class="top-actions">
     <span id="tbModePill" class="pill demo" title="Einstellungen öffnen">Demo-Modus</span>
     <span id="tbOpenPill" class="pill ok" style="display:none"></span>
+    <button class="btn" id="btnLock" title="Tresor & Sperrbildschirm">🔒 Schutz</button>
     <button class="btn" id="btnTheme" title="Zwischen hellem und dunklem Modus wechseln">☀️ Hell</button>
     <button class="btn" id="btnRefresh" title="Live-Daten aus Google Sheets laden">↻ Aktualisieren</button>
     <button class="btn" id="btnSettings">⚙ Einstellungen</button>
@@ -578,7 +611,70 @@ tr:hover td{background:var(--hover-row)}
     </div>
   </section>
 
-  <!-- TAB 4: JAHRESVERLAUF -->
+  <!-- TAB 4: INVESTITIONEN (PORTFOLIO & TRESOR) -->
+  <section class="tab-panel" id="tab-invest">
+    <div class="inv-bar">
+      <div class="chip-group" id="invPortfolioChips">
+        <button class="chip active" data-pf="rico">Rico</button>
+        <button class="chip" data-pf="benedict">Benedict</button>
+        <button class="chip" data-pf="fiona">Fiona</button>
+        <button class="chip" data-pf="all">Alle zusammen</button>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <span class="pill" id="invBtcPricePill" title="Live-Kurs über Kraken (Klick zum Aktualisieren)" style="cursor:pointer">₿ Lädt Kurs…</span>
+        <span class="pill ok" id="invVaultPill" title="Ende-zu-Ende AES-256-GCM verschlüsselt">🔐 Tresor</span>
+        <input type="file" id="invXmlFile" accept=".xml" style="display:none">
+        <button class="btn" id="btnInvImportXml">📂 XML importieren</button>
+        <button class="btn primary" id="btnInvAddTx">+ BTC-Kauf</button>
+      </div>
+    </div>
+
+    <div id="invEmptyHint" class="notice" style="display:none">
+      <div>
+        <strong style="color:var(--text)">Noch keine Käufe in diesem Portfolio:</strong> Klicke auf <strong>📂 XML importieren</strong>, um deine Portfolio-Performance-XML direkt lokal einzulesen, oder trage über <strong>+ BTC-Kauf</strong> einen neuen Kauf ein. Alle Daten werden lokal per AES-256-GCM verschlüsselt im Google-Sheets-Tresor gespeichert.
+      </div>
+    </div>
+
+    <div class="kpi-grid-5" id="invKpis"></div>
+
+    <div class="grid-2" style="margin-bottom:18px">
+      <div class="card">
+        <div class="card-head">
+          <h2>📈 Vermögen vs. Einzahlungen & Inflation (HVPI)</h2>
+          <small id="invPerfSub">–</small>
+        </div>
+        <div class="chart-legend">
+          <span><i class="swatch" style="background:#0ea5e9"></i>Portfoliowert</span>
+          <span><i class="swatch" style="background:#94a3b8"></i>Eingezahltes Kapital</span>
+          <span><i class="swatch" style="background:#f59e0b"></i>Inflationsbereinigt (HVPI DE)</span>
+        </div>
+        <div class="chart-box" id="invValueChart"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h2>₿ BTC-Kursverlauf & deine Kaufpunkte</h2>
+          <small id="invPriceSub">Grüne Punkte = deine Käufe · Linie = Ø Einstand</small>
+        </div>
+        <div class="chart-legend">
+          <span><i class="swatch" style="background:#38bdf8"></i>BTC/EUR Kurs</span>
+          <span><i class="swatch" style="background:#10b981"></i>Deine Käufe</span>
+          <span><i class="swatch" style="background:#f59e0b"></i>Ø Einstandskurs</span>
+        </div>
+        <div class="chart-box" id="invBtcChart"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>Transaktionen & Steuer-Status (FIFO · 1 Jahr Haltefrist)</h2>
+        <small id="invTxCount">–</small>
+      </div>
+      <div class="tbl-wrap" id="invTxTable"></div>
+    </div>
+  </section>
+
+  <!-- TAB 5: JAHRESVERLAUF -->
   <section class="tab-panel" id="tab-year">
     <div class="kpi-grid" id="yearKpis"></div>
     <div class="card" style="margin-bottom:18px">
@@ -656,6 +752,147 @@ tr:hover td{background:var(--hover-row)}
     <div class="modal-foot">
       <button class="btn" id="btnCloseOpen">Schließen</button>
       <button class="btn primary" id="btnSaveOpen" style="display:none">💾 Zuordnungen speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- LOCK SCREEN OVERLAY -->
+<div class="lock-overlay" id="lockOverlay">
+  <div class="lock-card">
+    <div class="lock-icon">🔐</div>
+    <h2>Finanz-Cockpit gesperrt</h2>
+    <p id="lockSub">Entsperre dein Cockpit per Fingerabdruck (Windows Hello) oder mit deinem Master-Passwort.</p>
+    <button class="btn primary" id="btnUnlockBio" style="width:100%;justify-content:center;padding:11px;margin-bottom:12px;display:none">👆 Mit Fingerabdruck / Windows Hello entsperren</button>
+    <div class="field" style="text-align:left">
+      <label>Master-Passwort</label>
+      <input type="password" id="lockPass" placeholder="Master-Passwort eingeben" autocomplete="current-password">
+    </div>
+    <button class="btn" id="btnUnlockPass" style="width:100%;justify-content:center;padding:10px">🔓 Mit Passwort entsperren</button>
+    <div class="lock-err" id="lockErr"></div>
+  </div>
+</div>
+
+<!-- SECURITY / TRESOR SETUP MODAL -->
+<div class="modal-bg" id="securityModal">
+  <div class="modal">
+    <h2>🔐 Zugriffsschutz & Tresor-Verschlüsselung</h2>
+    <p class="hint">Dein Master-Passwort verschlüsselt alle Portfolio-Daten lokal per <strong>AES-256-GCM</strong>, bevor sie im Google-Sheets-Blatt <code>Tresor</code> gespeichert werden. Google sieht niemals Klartext.</p>
+
+    <div class="field">
+      <label>Neues Master-Passwort (mind. 6 Zeichen)</label>
+      <input type="password" id="secPass1" placeholder="Starkes Passwort wählen" autocomplete="new-password">
+    </div>
+    <div class="field">
+      <label>Master-Passwort wiederholen</label>
+      <input type="password" id="secPass2" placeholder="Passwort bestätigen" autocomplete="new-password">
+    </div>
+
+    <div class="notice" style="margin:12px 0">
+      <div>
+        <strong style="color:var(--text)">👆 Fingerabdruck / Windows Hello</strong><br>
+        <span id="bioStatusTxt" style="font-size:12px">Noch nicht eingerichtet.</span>
+      </div>
+      <div style="display:flex;gap:6px">
+        <button class="btn primary sm" id="btnSetupBio">Einrichten</button>
+        <button class="btn sm ghost" id="btnRemoveBio" style="display:none">Entfernen</button>
+      </div>
+    </div>
+
+    <div class="modal-foot">
+      <button class="btn" id="btnLockNow" style="margin-right:auto;display:none">🔒 Jetzt sperren</button>
+      <button class="btn" id="btnCloseSecurity">Schließen</button>
+      <button class="btn primary" id="btnSaveSecurity">Passwort speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD BTC TRANSACTION MODAL (Portfolio Performance Stil) -->
+<div class="modal-bg" id="addTxModal">
+  <div class="modal" style="max-width:580px">
+    <h2>₿ Bitcoin-Transaktion erfassen</h2>
+    <p class="hint">Berechnet Stück/Sats, Kurs, Kurswert und Gesamtbelastung live wie in Portfolio Performance – und speichert verschlüsselt im Tresor.</p>
+    <div class="field-row">
+      <div class="field">
+        <label>Portfolio (Depot)</label>
+        <select id="txPf">
+          <option value="rico">Rico</option>
+          <option value="benedict">Benedict</option>
+          <option value="fiona">Fiona</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Typ</label>
+        <select id="txType">
+          <option value="BUY">Kauf</option>
+          <option value="SELL">Verkauf</option>
+        </select>
+      </div>
+    </div>
+    <div class="field-row">
+      <div class="field">
+        <label>Datum</label>
+        <input type="date" id="txDate">
+      </div>
+      <div class="field">
+        <label>Uhrzeit (optional)</label>
+        <input type="text" id="txTime" placeholder="00:00" value="00:00">
+      </div>
+    </div>
+
+    <div class="field" style="margin-bottom:8px">
+      <label>
+        <span>Menge eingeben in:</span>
+        <span class="chip-group" id="txUnitChips" style="gap:4px">
+          <button type="button" class="chip active" data-u="btc" style="padding:2px 8px;font-size:11px">BTC</button>
+          <button type="button" class="chip" data-u="sats" style="padding:2px 8px;font-size:11px">Satoshis (Sats)</button>
+        </span>
+      </label>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+      <div class="field">
+        <label id="lblTxQty">Stück (BTC)</label>
+        <input type="number" id="txQty" step="any" min="0" placeholder="0.00000000">
+      </div>
+      <div class="field">
+        <label>× Kurs (€ / BTC)</label>
+        <input type="number" id="txPrice" step="0.01" min="0" placeholder="z. B. 85000">
+      </div>
+      <div class="field">
+        <label>= Kurswert (€)</label>
+        <input type="number" id="txNetEur" step="0.01" min="0" placeholder="0.00">
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px">
+      <div class="field">
+        <label>+ Gebühren (€)</label>
+        <input type="number" id="txFee" step="0.01" min="0" value="0">
+      </div>
+      <div class="field">
+        <label>+ Steuern (€)</label>
+        <input type="number" id="txTax" step="0.01" min="0" value="0">
+      </div>
+      <div class="field">
+        <label>+ Sonstige Kosten (€)</label>
+        <input type="number" id="txOtherCost" step="0.01" min="0" value="0">
+      </div>
+    </div>
+
+    <div class="notice" style="margin:4px 0 12px;padding:10px 14px">
+      <span style="font-weight:700;color:var(--text)">= Gesamtbelastung (inkl. aller Kosten)</span>
+      <strong class="num" id="txTotalDisplay" style="font-size:17px;color:var(--accent)">0,00 €</strong>
+    </div>
+
+    <div class="field">
+      <label>Notiz / Börse</label>
+      <input type="text" id="txNote" placeholder="z. B. Pocket Bitcoin, 21bitcoin, Sparplan">
+    </div>
+
+    <div class="modal-foot">
+      <button class="btn" id="btnCloseAddTx">Abbrechen</button>
+      <button class="btn sim" id="btnSaveAddTxNew">Speichern & Neu</button>
+      <button class="btn primary" id="btnSaveAddTx">💾 Speichern</button>
     </div>
   </div>
 </div>
@@ -876,6 +1113,9 @@ tr:hover td{background:var(--hover-row)}
         state.baseVar = Math.round((state.dashboard.prognoseBasis?.basisVariabelMedian || 390) / 10) * 10;
       }
       saveJson(LS_CACHE, { budget: state.budget, dashboard: state.dashboard, ts: Date.now() });
+      if (json.dashboard?.vault?.exists) {
+        await handleIncomingVault(json.dashboard.vault.payload);
+      }
       renderAll();
       toast("Live-Daten aktualisiert");
       return json;
@@ -959,6 +1199,7 @@ tr:hover td{background:var(--hover-row)}
     renderOverview();
     renderForecastTab();
     renderRatenTab();
+    if (typeof renderInvestTab === "function") renderInvestTab();
     renderYearTab();
   }
 
@@ -1678,7 +1919,901 @@ tr:hover td{background:var(--hover-row)}
   $("#btnCloseOpen").onclick = () => $("#openModal").classList.remove("open");
   $("#openModal").addEventListener("click", e => { if (e.target.id === "openModal") $("#openModal").classList.remove("open"); });
 
+  /* ============================================================================
+     ZERO-KNOWLEDGE TRESOR (AES-256-GCM) + WINDOWS HELLO / FINGERABDRUCK + INVESTITIONEN
+     ============================================================================ */
+  const LS_SEC = "finanz_cockpit_sec_v1";
+  const LS_VAULT_LOCAL = "finanz_cockpit_vault_enc_v1";
+
+  let secMeta = loadJson(LS_SEC, { enabled: false, verifier: null, bio: null });
+  let vaultPass = null; // nur im RAM, niemals im Klartext auf Platte!
+  let pendingCloudVault = null;
+  let invState = {
+    activePf: "rico",
+    btcPrice: 0,
+    btcChange24h: null,
+    btcPriceSource: "",
+    data: {
+      portfolios: { rico: [], benedict: [], fiona: [] },
+      prices: {}, // "YYYY-MM": eurPerBtc
+      hvpi: {}    // "YYYY-MM": indexValue
+    }
+  };
+
+  const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+  async function deriveAesKey(password, saltBytes){
+    const enc = new TextEncoder();
+    const baseKey = await crypto.subtle.importKey("raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]);
+    return crypto.subtle.deriveKey(
+      { name: "PBKDF2", salt: saltBytes, iterations: 250000, hash: "SHA-256" },
+      baseKey,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  }
+
+  async function encryptObj(obj, password){
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveAesKey(password, salt);
+    const plain = new TextEncoder().encode(JSON.stringify(obj));
+    const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain);
+    return JSON.stringify({ v: 1, salt: b64(salt), iv: b64(iv), ct: b64(ct) });
+  }
+
+  async function decryptObj(payloadStr, password){
+    const p = JSON.parse(payloadStr);
+    const key = await deriveAesKey(password, unb64(p.salt));
+    const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(p.iv) }, key, unb64(p.ct));
+    return JSON.parse(new TextDecoder().decode(plain));
+  }
+
+  function updateLockUi(){
+    const btn = $("#btnLock");
+    if (secMeta.enabled) {
+      btn.textContent = "🔒 Sperren";
+      btn.title = "Cockpit sperren oder Sicherheitseinstellungen öffnen";
+      $("#btnLockNow").style.display = "inline-flex";
+    } else {
+      btn.textContent = "🔓 Schutz";
+      btn.title = "Master-Passwort & Fingerabdruck einrichten";
+      $("#btnLockNow").style.display = "none";
+    }
+    const bioSupported = !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
+    if (!bioSupported) {
+      $("#bioStatusTxt").textContent = "Erfordert HTTPS (GitHub Pages) oder localhost in Edge/Chrome.";
+      $("#btnSetupBio").disabled = true;
+      $("#btnRemoveBio").style.display = "none";
+    } else if (secMeta.bio) {
+      $("#bioStatusTxt").textContent = "Aktiviert (Windows Hello / Fingerabdruck einsatzbereit).";
+      $("#btnSetupBio").textContent = "Neu einrichten";
+      $("#btnSetupBio").disabled = false;
+      $("#btnRemoveBio").style.display = "inline-flex";
+    } else {
+      $("#bioStatusTxt").textContent = "Noch nicht eingerichtet – Klicke auf Einrichten für Windows Hello.";
+      $("#btnSetupBio").textContent = "Einrichten";
+      $("#btnSetupBio").disabled = false;
+      $("#btnRemoveBio").style.display = "none";
+    }
+    const vp = $("#invVaultPill");
+    if (vp) {
+      if (vaultPass) {
+        vp.className = "pill ok";
+        vp.textContent = "🔐 Tresor entsperrt";
+      } else if (secMeta.enabled) {
+        vp.className = "pill warn";
+        vp.textContent = "🔒 Tresor gesperrt";
+      } else {
+        vp.className = "pill";
+        vp.textContent = "🔓 Tresor einrichten";
+      }
+    }
+  }
+
+  function lockCockpit(){
+    if (!secMeta.enabled) return;
+    vaultPass = null;
+    $("#lockErr").textContent = "";
+    $("#lockPass").value = "";
+    $("#btnUnlockBio").style.display = secMeta.bio ? "inline-flex" : "none";
+    $("#lockOverlay").classList.add("open");
+    updateLockUi();
+  }
+
+  async function unlockWithPassword(pass){
+    if (!secMeta.verifier) return false;
+    try {
+      const check = await decryptObj(secMeta.verifier, pass);
+      if (check?.magic !== "FINANZ_COCKPIT_OK") return false;
+      vaultPass = pass;
+      $("#lockOverlay").classList.remove("open");
+      $("#lockErr").textContent = "";
+      await loadBestVault();
+      updateLockUi();
+      renderInvestTab();
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function setupBiometric(){
+    if (!vaultPass) { toast("Bitte zuerst ein Master-Passwort speichern"); return; }
+    if (!window.PublicKeyCredential || !window.isSecureContext) {
+      toast("Fingerabdruck funktioniert über https:// (GitHub Pages) oder localhost");
+      return;
+    }
+    try {
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const userId = crypto.getRandomValues(new Uint8Array(16));
+      const prfSalt = crypto.getRandomValues(new Uint8Array(32));
+      const cred = await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: "Finanz-Cockpit" },
+          user: { id: userId, name: "rico@finanz-cockpit", displayName: "Rico (Finanz-Cockpit)" },
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+          authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
+          timeout: 60000,
+          extensions: { prf: { eval: { first: prfSalt } } }
+        }
+      });
+      if (!cred) throw new Error("Abgebrochen");
+      const ext = cred.getClientExtensionResults?.() || {};
+      let mode = "local-wrap";
+      let wrapped = null;
+      if (ext.prf?.results?.first) {
+        mode = "prf";
+        const prfKey = await crypto.subtle.importKey("raw", ext.prf.results.first, "AES-GCM", false, ["encrypt"]);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, prfKey, new TextEncoder().encode(vaultPass));
+        wrapped = { iv: b64(iv), ct: b64(ct), prfSalt: b64(prfSalt) };
+      } else {
+        // Fallback: biometrische Windows-Hello-Verifikation + lokal generierter Wrap-Key
+        const rawWrap = crypto.getRandomValues(new Uint8Array(32));
+        const wrapKey = await crypto.subtle.importKey("raw", rawWrap, "AES-GCM", false, ["encrypt"]);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, wrapKey, new TextEncoder().encode(vaultPass));
+        wrapped = { iv: b64(iv), ct: b64(ct), wk: b64(rawWrap) };
+      }
+      secMeta.bio = { credId: b64(cred.rawId), mode, wrapped };
+      saveJson(LS_SEC, secMeta);
+      updateLockUi();
+      toast("Fingerabdruck / Windows Hello aktiviert!");
+    } catch (err) {
+      toast("Biometrie nicht aktiviert: " + err.message);
+    }
+  }
+
+  async function unlockBiometric(){
+    if (!secMeta.bio) return;
+    $("#lockErr").textContent = "";
+    try {
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const req = {
+        challenge,
+        allowCredentials: [{ type: "public-key", id: unb64(secMeta.bio.credId) }],
+        userVerification: "required",
+        timeout: 60000
+      };
+      if (secMeta.bio.mode === "prf" && secMeta.bio.wrapped?.prfSalt) {
+        req.extensions = { prf: { eval: { first: unb64(secMeta.bio.wrapped.prfSalt) } } };
+      }
+      const assertion = await navigator.credentials.get({ publicKey: req });
+      if (!assertion) throw new Error("Abgebrochen");
+      let pass = null;
+      if (secMeta.bio.mode === "prf") {
+        const res = assertion.getClientExtensionResults?.()?.prf?.results?.first;
+        if (!res) throw new Error("PRF-Antwort fehlt");
+        const prfKey = await crypto.subtle.importKey("raw", res, "AES-GCM", false, ["decrypt"]);
+        const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(secMeta.bio.wrapped.iv) }, prfKey, unb64(secMeta.bio.wrapped.ct));
+        pass = new TextDecoder().decode(pt);
+      } else {
+        const wrapKey = await crypto.subtle.importKey("raw", unb64(secMeta.bio.wrapped.wk), "AES-GCM", false, ["decrypt"]);
+        const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(secMeta.bio.wrapped.iv) }, wrapKey, unb64(secMeta.bio.wrapped.ct));
+        pass = new TextDecoder().decode(pt);
+      }
+      const ok = await unlockWithPassword(pass);
+      if (!ok) throw new Error("Entschlüsselung fehlgeschlagen – bitte Master-Passwort nutzen");
+      toast("Per Fingerabdruck entsperrt");
+    } catch (err) {
+      $("#lockErr").textContent = "Fingerabdruck abgebrochen oder fehlgeschlagen – bitte Passwort nutzen.";
+    }
+  }
+
+  async function handleIncomingVault(payloadStr){
+    if (!payloadStr) return;
+    pendingCloudVault = payloadStr;
+    if (vaultPass) {
+      try {
+        const obj = await decryptObj(payloadStr, vaultPass);
+        if (obj?.portfolios) {
+          invState.data = normalizeVaultData(obj);
+          localStorage.setItem(LS_VAULT_LOCAL, payloadStr);
+          renderInvestTab();
+        }
+      } catch {
+        toast("Cloud-Tresor konnte mit aktuellem Passwort nicht entschlüsselt werden");
+      }
+    }
+  }
+
+  async function loadBestVault(){
+    if (!vaultPass) return;
+    const raw = pendingCloudVault || localStorage.getItem(LS_VAULT_LOCAL);
+    if (!raw) return;
+    try {
+      const obj = await decryptObj(raw, vaultPass);
+      if (obj?.portfolios) invState.data = normalizeVaultData(obj);
+    } catch {}
+  }
+
+  function normalizeVaultData(obj){
+    return {
+      portfolios: {
+        rico: Array.isArray(obj.portfolios?.rico) ? obj.portfolios.rico : [],
+        benedict: Array.isArray(obj.portfolios?.benedict) ? obj.portfolios.benedict : [],
+        fiona: Array.isArray(obj.portfolios?.fiona) ? obj.portfolios.fiona : []
+      },
+      prices: obj.prices || {},
+      hvpi: obj.hvpi || {}
+    };
+  }
+
+  async function persistVault(){
+    if (!vaultPass) {
+      openSecurityModal();
+      toast("Bitte zuerst ein Master-Passwort für deinen verschlüsselten Tresor festlegen");
+      return false;
+    }
+    const encPayload = await encryptObj(invState.data, vaultPass);
+    localStorage.setItem(LS_VAULT_LOCAL, encPayload);
+    if (!state.isDemo && cfg.url && cfg.token) {
+      const res = await fetchLive({ saveVault: encPayload });
+      if (res && res.vaultSaved?.ok) {
+        toast("Verschlüsselt im Google-Sheets-Tresor gespeichert 🔐");
+      }
+    } else {
+      toast("Lokal verschlüsselt gespeichert 🔐 (für Cloud-Sync mit Google Sheets verbinden)");
+    }
+    return true;
+  }
+
+  // Auto-Lock nach 15 Minuten Inaktivität
+  let idleTimer = null;
+  function resetIdle(){
+    clearTimeout(idleTimer);
+    if (secMeta.enabled && vaultPass) {
+      idleTimer = setTimeout(() => lockCockpit(), 15 * 60 * 1000);
+    }
+  }
+  ["mousemove","keydown","click"].forEach(ev => window.addEventListener(ev, resetIdle, { passive: true }));
+
+  /* ---------- Live BTC/EUR Kurs (Kraken API) ---------- */
+  async function fetchLiveBtcPrice(){
+    const pill = $("#invBtcPricePill");
+    if (pill) pill.textContent = "₿ Lädt…";
+    try {
+      const r = await fetch("https://api.kraken.com/0/public/Ticker?pair=XXBTZEUR");
+      const j = await r.json();
+      const pair = j.result?.XXBTZEUR || Object.values(j.result || {})[0];
+      if (!pair) throw new Error("Kein Kurs");
+      const last = parseFloat(pair.c[0]);
+      const open = parseFloat(pair.o);
+      invState.btcPrice = last;
+      invState.btcChange24h = open > 0 ? ((last - open) / open) * 100 : null;
+      invState.btcPriceSource = "Kraken Live";
+      const now = new Date();
+      invState.data.prices[`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`] = Math.round(last * 100) / 100;
+      renderInvestTab();
+    } catch {
+      // Fallback: neuester Kurs aus der Historie
+      const keys = Object.keys(invState.data.prices || {}).sort();
+      if (keys.length && !invState.btcPrice) {
+        invState.btcPrice = invState.data.prices[keys[keys.length - 1]];
+        invState.btcPriceSource = "Historie";
+      }
+      renderInvestTab();
+    }
+  }
+
+  /* ---------- Portfolio Performance XML Parser (100% lokal im Browser) ---------- */
+  function parsePortfolioPerformanceXml(xmlText){
+    const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+    if (doc.querySelector("parsererror")) throw new Error("Ungültige XML-Datei");
+    const prices = {};
+    const hvpi = {};
+    doc.querySelectorAll("securities > security").forEach(sec => {
+      const name = (sec.querySelector("name")?.textContent || "").toLowerCase();
+      const ticker = (sec.querySelector("tickerSymbol")?.textContent || "").toLowerCase();
+      const isBtc = name.includes("bitcoin") || ticker.includes("xbt") || ticker.includes("btc");
+      const isHvpi = name.includes("hvpi") || name.includes("inflation") || name.includes("verbraucherpreis");
+      sec.querySelectorAll("prices > price").forEach(p => {
+        const t = p.getAttribute("t") || "";
+        const v = Number(p.getAttribute("v") || 0) / 1e8;
+        if (!t || !v) return;
+        const ym = t.slice(0, 7);
+        if (isBtc) prices[ym] = Math.round(v * 100) / 100;
+        else if (isHvpi) hvpi[ym] = Math.round(v * 100) / 100;
+      });
+    });
+
+    const txs = [];
+    doc.querySelectorAll("portfolio-transaction").forEach(tx => {
+      const type = (tx.querySelector(":scope > type")?.textContent || "").trim();
+      if (!["BUY","SELL","DELIVERY_INBOUND","DELIVERY_OUTBOUND"].includes(type)) return;
+      const dateRaw = (tx.querySelector(":scope > date")?.textContent || "").slice(0, 10);
+      const amountEur = Number(tx.querySelector(":scope > amount")?.textContent || 0) / 100;
+      const btc = Number(tx.querySelector(":scope > shares")?.textContent || 0) / 1e8;
+      if (!dateRaw || !btc) return;
+      let fee = 0, tax = 0;
+      tx.querySelectorAll(":scope > units > unit").forEach(u => {
+        const ut = u.getAttribute("type");
+        const a = u.querySelector("amount");
+        const v = Number(a?.getAttribute("amount") || 0) / 100;
+        if (ut === "FEE") fee += v;
+        if (ut === "TAX") tax += v;
+      });
+      const note = (tx.querySelector(":scope > note")?.textContent || "").trim();
+      const normType = (type === "SELL" || type === "DELIVERY_OUTBOUND") ? "SELL" : "BUY";
+      const netEur = Math.max(0, amountEur - fee - tax);
+      const price = btc > 0 ? Math.round((netEur / btc) * 100) / 100 : 0;
+      const id = `${dateRaw}|${normType}|${amountEur.toFixed(2)}|${Math.round(btc*1e8)}`;
+      txs.push({ id, date: dateRaw, type: normType, eur: Math.round(amountEur*100)/100, fee: Math.round(fee*100)/100, tax: Math.round(tax*100)/100, otherCost: 0, btc, price, note });
+    });
+    return { txs, prices, hvpi };
+  }
+
+  /* ---------- Finanzmathematik: XIRR (Interner Zinsfuß p. a.) & FIFO 1-Jahres-Steuer ---------- */
+  function computeXirr(cashflows){
+    if (cashflows.length < 2) return null;
+    const t0 = cashflows[0].date.getTime();
+    const days = cf => (cf.date.getTime() - t0) / 86400000;
+    const totalDays = days(cashflows[cashflows.length - 1]);
+    if (totalDays < 7) return null;
+    const f = r => cashflows.reduce((s, cf) => s + cf.amount / Math.pow(1 + r, days(cf) / 365), 0);
+    const df = r => cashflows.reduce((s, cf) => {
+      const y = days(cf) / 365;
+      return s - (y * cf.amount) / Math.pow(1 + r, y + 1);
+    }, 0);
+    let r = 0.12;
+    for (let i = 0; i < 60; i++) {
+      const y = f(r), dy = df(r);
+      if (Math.abs(y) < 1e-6) return r;
+      if (!isFinite(dy) || Math.abs(dy) < 1e-12) break;
+      const next = r - y / dy;
+      if (!isFinite(next) || next <= -0.99 || next > 50) break;
+      r = next;
+    }
+    // Bisektion als robuster Fallback
+    let lo = -0.95, hi = 10.0;
+    if (f(lo) * f(hi) > 0) return null;
+    for (let i = 0; i < 70; i++) {
+      const mid = (lo + hi) / 2;
+      if (f(lo) * f(mid) <= 0) hi = mid; else lo = mid;
+    }
+    return (lo + hi) / 2;
+  }
+
+  function getActivePortfolioTxs(){
+    const p = invState.data.portfolios;
+    if (invState.activePf === "all") {
+      return [
+        ...p.rico.map(x => ({ ...x, _pf: "Rico" })),
+        ...p.benedict.map(x => ({ ...x, _pf: "Benedict" })),
+        ...p.fiona.map(x => ({ ...x, _pf: "Fiona" }))
+      ].sort((a, b) => a.date.localeCompare(b.date));
+    }
+    return (p[invState.activePf] || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  function renderInvestTab(){
+    // Update Portfolio Chips mit Anzahl
+    const p = invState.data.portfolios;
+    const totalCount = p.rico.length + p.benedict.length + p.fiona.length;
+    const labels = {
+      rico: `Rico (${p.rico.length})`,
+      benedict: `Benedict (${p.benedict.length})`,
+      fiona: `Fiona (${p.fiona.length})`,
+      all: `Alle zusammen (${totalCount})`
+    };
+    $$("#invPortfolioChips .chip").forEach(c => {
+      c.textContent = labels[c.dataset.pf] || c.textContent;
+      c.classList.toggle("active", c.dataset.pf === invState.activePf);
+    });
+
+    // Live Price Pill
+    const pill = $("#invBtcPricePill");
+    if (invState.btcPrice > 0) {
+      const ch = invState.btcChange24h !== null ? ` (${invState.btcChange24h >= 0 ? "+" : ""}${invState.btcChange24h.toFixed(1)}%)` : "";
+      pill.textContent = `₿ ${eur0(invState.btcPrice)}${ch}`;
+      pill.className = "pill " + (invState.btcChange24h === null ? "" : invState.btcChange24h >= 0 ? "ok" : "neg");
+    }
+
+    const txs = getActivePortfolioTxs();
+    $("#invEmptyHint").style.display = txs.length ? "none" : "flex";
+
+    // Live Preis oder letzter bekannter Kaufpreis
+    const curPrice = invState.btcPrice || (txs.length ? txs[txs.length - 1].price : 0);
+
+    // FIFO-Bestand, Investiertes Kapital, Gebühren, 1-Jahres-Haltefrist
+    let lots = [];
+    let totalInvested = 0, totalFees = 0;
+    const cashflows = [];
+    txs.forEach(t => {
+      totalFees += (t.fee || 0) + (t.tax || 0) + (t.otherCost || 0);
+      const dt = new Date(t.date + "T12:00:00");
+      if (t.type === "BUY") {
+        lots.push({ date: t.date, dt, btc: t.btc, eur: t.eur });
+        totalInvested += t.eur;
+        cashflows.push({ date: dt, amount: -t.eur });
+      } else {
+        let rem = t.btc;
+        while (rem > 1e-10 && lots.length) {
+          if (lots[0].btc <= rem + 1e-10) {
+            totalInvested -= lots[0].eur;
+            rem -= lots[0].btc;
+            lots.shift();
+          } else {
+            const frac = rem / lots[0].btc;
+            totalInvested -= lots[0].eur * frac;
+            lots[0].eur *= (1 - frac);
+            lots[0].btc -= rem;
+            rem = 0;
+          }
+        }
+        cashflows.push({ date: dt, amount: t.eur });
+      }
+    });
+
+    const totalBtc = lots.reduce((s, l) => s + l.btc, 0);
+    const marketVal = totalBtc * curPrice;
+    const gainEur = marketVal - totalInvested;
+    const gainPct = totalInvested > 0 ? (gainEur / totalInvested) * 100 : 0;
+    const avgCost = totalBtc > 0 ? totalInvested / totalBtc : 0;
+
+    if (marketVal > 0) cashflows.push({ date: new Date(), amount: marketVal });
+    const izf = computeXirr(cashflows);
+
+    // Steuer-Ampel (365 Tage Haltefrist DE)
+    const now = new Date();
+    const cutoff = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
+    let taxFreeBtc = 0, nextFreeDate = null;
+    lots.forEach(l => {
+      if (l.dt <= cutoff) taxFreeBtc += l.btc;
+      else {
+        const freeOn = new Date(l.dt.getFullYear() + 1, l.dt.getMonth(), l.dt.getDate() + 1);
+        if (!nextFreeDate || freeOn < nextFreeDate) nextFreeDate = freeOn;
+      }
+    });
+    const taxFreePct = totalBtc > 0 ? Math.round((taxFreeBtc / totalBtc) * 100) : 0;
+    const taxFreeEur = taxFreeBtc * curPrice;
+
+    $("#invKpis").innerHTML = `
+      <div class="card kpi">
+        <div class="k-head"><span>Marktwert</span><span class="btc-c">Live</span></div>
+        <div class="k-val num btc-c">${eur(marketVal)}</div>
+        <div class="k-sub num">${totalBtc.toFixed(6)} BTC · ${Math.round(totalBtc*1e8).toLocaleString("de-DE")} Sats</div>
+      </div>
+      <div class="card kpi">
+        <div class="k-head"><span>Investiert (inkl. Geb.)</span><span>Ø Einstand</span></div>
+        <div class="k-val num">${eur(totalInvested)}</div>
+        <div class="k-sub num">Ø ${eur0(avgCost)} / BTC · Gebühren: ${eur(totalFees)}</div>
+      </div>
+      <div class="card kpi">
+        <div class="k-head"><span>Gewinn / Verlust</span><span class="${gainEur>=0?'pos':'neg'}">${gainPct>=0?'+':''}${gainPct.toFixed(1)} %</span></div>
+        <div class="k-val num ${gainEur>=0?'pos':'neg'}">${eurSign(gainEur)}</div>
+        <div class="k-sub">Abstand zum Einstand: ${avgCost>0 ? (((curPrice/avgCost)-1)*100).toFixed(1)+' %' : '–'}</div>
+      </div>
+      <div class="card kpi">
+        <div class="k-head"><span>Interner Zinsfuß (IZF)</span><span>p. a.</span></div>
+        <div class="k-val num ${izf===null?'':izf>=0?'pos':'neg'}">${izf===null ? '–' : (izf>=0?'+':'') + (izf*100).toFixed(2) + ' %'}</div>
+        <div class="k-sub">Geldgewichtete Jahresrendite (ideal für Sparpläne)</div>
+      </div>
+      <div class="card kpi">
+        <div class="k-head"><span>Steuer-Ampel (&gt; 1 J.)</span><span class="pos">${taxFreePct} % frei</span></div>
+        <div class="k-val num pos">${eur(taxFreeEur)}</div>
+        <div class="tax-bar"><div class="tax-fill" style="width:${taxFreePct}%"></div></div>
+        <div class="k-sub">${nextFreeDate ? 'Nächste Tranche frei: ' + nextFreeDate.toLocaleDateString('de-DE') : (totalBtc>0 ? 'Komplett steuerfrei ✓' : '–')}</div>
+      </div>
+    `;
+
+    renderInvestCharts(txs, curPrice, avgCost);
+    renderInvestTable(txs, curPrice, cutoff);
+  }
+
+  function renderInvestCharts(txs, curPrice, avgCost){
+    if (!txs.length) {
+      $("#invValueChart").innerHTML = `<div style="color:var(--muted);padding:24px 0">Importiere eine XML-Datei oder erfasse deinen ersten Kauf.</div>`;
+      $("#invBtcChart").innerHTML = `<div style="color:var(--muted);padding:24px 0">Kursverlauf erscheint nach dem Import.</div>`;
+      $("#invPerfSub").textContent = "–";
+      return;
+    }
+
+    // Monatliche Zeitreihe ab erstem Kauf bis heute
+    const startYm = txs[0].date.slice(0, 7);
+    const now = new Date();
+    const endYm = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`;
+    const months = [];
+    let [cy, cm] = startYm.split("-").map(Number);
+    while (`${cy}-${String(cm).padStart(2,"0")}` <= endYm) {
+      months.push(`${cy}-${String(cm).padStart(2,"0")}`);
+      cm++; if (cm > 12) { cm = 1; cy++; }
+    }
+
+    // Letzten bekannten HVPI-Wert & BTC-Kurs je Monat bestimmen
+    const hvpiKeys = Object.keys(invState.data.hvpi || {}).sort();
+    const getHvpi = ym => {
+      if (invState.data.hvpi[ym]) return invState.data.hvpi[ym];
+      for (let i = hvpiKeys.length - 1; i >= 0; i--) if (hvpiKeys[i] <= ym) return invState.data.hvpi[hvpiKeys[i]];
+      return null;
+    };
+    const latestHvpi = hvpiKeys.length ? invState.data.hvpi[hvpiKeys[hvpiKeys.length - 1]] : null;
+
+    const priceKeys = Object.keys(invState.data.prices || {}).sort();
+    const getPrice = ym => {
+      if (ym === endYm && curPrice > 0) return curPrice;
+      if (invState.data.prices[ym]) return invState.data.prices[ym];
+      for (let i = priceKeys.length - 1; i >= 0; i--) if (priceKeys[i] <= ym) return invState.data.prices[priceKeys[i]];
+      const near = txs.find(t => t.date.slice(0, 7) <= ym);
+      return near ? near.price : curPrice;
+    };
+
+    let cumBtc = 0, cumInv = 0, cumRealInv = 0;
+    const series = months.map(ym => {
+      txs.filter(t => t.date.slice(0, 7) === ym).forEach(t => {
+        const hAtBuy = getHvpi(ym);
+        if (t.type === "BUY") {
+          cumBtc += t.btc;
+          cumInv += t.eur;
+          cumRealInv += (hAtBuy && latestHvpi) ? t.eur * (latestHvpi / hAtBuy) : t.eur;
+        } else {
+          cumBtc = Math.max(0, cumBtc - t.btc);
+          cumInv = Math.max(0, cumInv - t.eur);
+          cumRealInv = Math.max(0, cumRealInv - t.eur);
+        }
+      });
+      const pr = getPrice(ym) || 0;
+      return { ym, val: cumBtc * pr, inv: cumInv, realInv: cumRealInv, price: pr };
+    });
+
+    const lastPt = series[series.length - 1];
+    const inflDiff = lastPt ? (lastPt.realInv - lastPt.inv) : 0;
+    $("#invPerfSub").textContent = hvpiKeys.length
+      ? `Kaufkraftverlust Cash (HVPI): ${eur(inflDiff)} · Realer Vorsprung: ${eurSign(lastPt.val - lastPt.realInv)}`
+      : `${months.length} Monate Historie`;
+
+    // Chart 1: Vermögen vs. Einzahlungen & Inflation
+    const W = 580, H = 240, padL = 54, padR = 14, padT = 16, padB = 30;
+    const maxV = Math.max(...series.map(s => Math.max(s.val, s.inv, s.realInv)), 100) * 1.12;
+    const xOf = i => padL + (series.length > 1 ? (i / (series.length - 1)) * (W - padL - padR) : (W - padL - padR)/2);
+    const yOf = v => padT + (H - padT - padB) * (1 - v / maxV);
+    const linePath = key => series.map((s, i) => `${i===0?'M':'L'}${xOf(i).toFixed(1)},${yOf(s[key]).toFixed(1)}`).join(" ");
+    const areaPath = `${linePath("val")} L${xOf(series.length-1).toFixed(1)},${yOf(0).toFixed(1)} L${xOf(0).toFixed(1)},${yOf(0).toFixed(1)} Z`;
+
+    let svg1 = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">`;
+    for (let g = 0; g <= 4; g++) {
+      const val = (maxV / 4) * g;
+      const y = yOf(val);
+      svg1 += `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="var(--grid-col)" stroke-width="1"/>`;
+      svg1 += `<text x="${padL-7}" y="${y+4}" text-anchor="end" fill="var(--chart-axis)" font-size="10">${eur0(val)}</text>`;
+    }
+    svg1 += `<path d="${areaPath}" fill="rgba(14,165,233,0.14)"/>`;
+    if (hvpiKeys.length) svg1 += `<path d="${linePath("realInv")}" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="5,4"/>`;
+    svg1 += `<path d="${linePath("inv")}" fill="none" stroke="#94a3b8" stroke-width="2"/>`;
+    svg1 += `<path d="${linePath("val")}" fill="none" stroke="#0ea5e9" stroke-width="2.5"/>`;
+    // X-Achsen-Labels (max 6)
+    const stepLbl = Math.max(1, Math.floor(series.length / 5));
+    series.forEach((s, i) => {
+      if (i === 0 || i === series.length - 1 || i % stepLbl === 0) {
+        svg1 += `<text x="${xOf(i)}" y="${H-10}" text-anchor="middle" fill="var(--chart-axis)" font-size="10">${s.ym.slice(2)}</text>`;
+      }
+    });
+    svg1 += `</svg>`;
+    $("#invValueChart").innerHTML = svg1;
+
+    // Chart 2: BTC-Kurs + Kaufpunkte + Einstandskurs
+    const maxP = Math.max(...series.map(s => s.price), avgCost, ...txs.map(t => t.price), 1000) * 1.1;
+    const yP = v => padT + (H - padT - padB) * (1 - v / maxP);
+    const pPath = series.map((s, i) => `${i===0?'M':'L'}${xOf(i).toFixed(1)},${yP(s.price).toFixed(1)}`).join(" ");
+    const ymIdx = Object.fromEntries(months.map((m, i) => [m, i]));
+
+    let svg2 = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">`;
+    for (let g = 0; g <= 4; g++) {
+      const val = (maxP / 4) * g;
+      const y = yP(val);
+      svg2 += `<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="var(--grid-col)" stroke-width="1"/>`;
+      svg2 += `<text x="${padL-7}" y="${y+4}" text-anchor="end" fill="var(--chart-axis)" font-size="10">${Math.round(val/1000)}k €</text>`;
+    }
+    svg2 += `<path d="${pPath}" fill="none" stroke="#38bdf8" stroke-width="2"/>`;
+    if (avgCost > 0) {
+      const ya = yP(avgCost);
+      svg2 += `<line x1="${padL}" y1="${ya}" x2="${W-padR}" y2="${ya}" stroke="#f59e0b" stroke-width="1.8" stroke-dasharray="5,4"/>`;
+      svg2 += `<text x="${W-padR}" y="${ya-5}" text-anchor="end" fill="#f59e0b" font-size="10" font-weight="700">Ø Einstand ${eur0(avgCost)}</text>`;
+    }
+    txs.filter(t => t.type === "BUY").forEach(t => {
+      const idx = ymIdx[t.date.slice(0, 7)];
+      if (idx === undefined) return;
+      svg2 += `<circle cx="${xOf(idx).toFixed(1)}" cy="${yP(t.price).toFixed(1)}" r="3.4" fill="#10b981" stroke="var(--surface)" stroke-width="1"><title>${t.date}: ${eur(t.eur)} @ ${eur0(t.price)}</title></circle>`;
+    });
+    series.forEach((s, i) => {
+      if (i === 0 || i === series.length - 1 || i % stepLbl === 0) {
+        svg2 += `<text x="${xOf(i)}" y="${H-10}" text-anchor="middle" fill="var(--chart-axis)" font-size="10">${s.ym.slice(2)}</text>`;
+      }
+    });
+    svg2 += `</svg>`;
+    $("#invBtcChart").innerHTML = svg2;
+  }
+
+  function renderInvestTable(txs, curPrice, cutoff){
+    $("#invTxCount").textContent = `${txs.length} Transaktionen`;
+    if (!txs.length) {
+      $("#invTxTable").innerHTML = `<div style="color:var(--muted);padding:10px 0">Keine Transaktionen vorhanden.</div>`;
+      return;
+    }
+    const showPf = invState.activePf === "all";
+    const sorted = txs.slice().reverse();
+    $("#invTxTable").innerHTML = `
+      <table>
+        <thead>
+          <tr><th>Datum</th>${showPf ? '<th>Portfolio</th>' : ''}<th>Typ</th><th>Belastung</th><th>Kosten</th><th>BTC / Sats</th><th>Kaufkurs</th><th>Wert heute</th><th>Steuer (1 J.)</th><th></th></tr>
+        </thead>
+        <tbody>
+          ${sorted.map(t => {
+            const dt = new Date(t.date + "T12:00:00");
+            const isFree = dt <= cutoff;
+            const daysLeft = Math.max(0, Math.ceil((new Date(dt.getFullYear()+1, dt.getMonth(), dt.getDate()) - new Date()) / 86400000));
+            const curVal = t.btc * curPrice;
+            const costs = (t.fee || 0) + (t.tax || 0) + (t.otherCost || 0);
+            const costTip = `Gebühren: ${eur(t.fee||0)} · Steuern: ${eur(t.tax||0)} · Sonstige: ${eur(t.otherCost||0)}`;
+            return `<tr>
+              <td class="num">${t.date.split("-").reverse().join(".")}${t.time && t.time !== "00:00" ? ` <small style="color:var(--muted)">${esc(t.time)}</small>` : ""}</td>
+              ${showPf ? `<td><span class="rate-badge">${esc(t._pf)}</span></td>` : ''}
+              <td>${t.type === "BUY" ? '<span class="pos">Kauf</span>' : '<span class="neg">Verkauf</span>'}</td>
+              <td class="num">${eur(t.eur)}</td>
+              <td class="num" style="color:var(--muted)" title="${esc(costTip)}">${eur(costs)}</td>
+              <td class="num">${t.btc.toFixed(6)} <small style="color:var(--muted)">(${Math.round(t.btc*1e8).toLocaleString("de-DE")} Sats)</small></td>
+              <td class="num">${eur0(t.price)}</td>
+              <td class="num ${curVal>=t.eur?'pos':'neg'}">${eur(curVal)}</td>
+              <td>${t.type==="SELL" ? '–' : (isFree ? '<span class="pos">✓ steuerfrei</span>' : `<span class="warn-c">⏳ ${daysLeft} T.</span>`)}</td>
+              <td>${showPf ? '' : `<button class="btn sm ghost" data-del-tx="${esc(t.id)}" title="Löschen">✕</button>`}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    `;
+  }
+
+  /* ---------- Security & Investitionen Event Listeners ---------- */
+  function openSecurityModal(){
+    $("#secPass1").value = "";
+    $("#secPass2").value = "";
+    updateLockUi();
+    $("#securityModal").classList.add("open");
+  }
+  $("#btnLock").onclick = () => {
+    if (secMeta.enabled && vaultPass) openSecurityModal();
+    else openSecurityModal();
+  };
+  $("#invVaultPill").onclick = openSecurityModal;
+  $("#btnCloseSecurity").onclick = () => $("#securityModal").classList.remove("open");
+  $("#securityModal").addEventListener("click", e => { if (e.target.id === "securityModal") $("#securityModal").classList.remove("open"); });
+  $("#btnLockNow").onclick = () => { $("#securityModal").classList.remove("open"); lockCockpit(); };
+
+  $("#btnSaveSecurity").onclick = async () => {
+    const p1 = $("#secPass1").value, p2 = $("#secPass2").value;
+    if (p1.length < 6) { toast("Bitte mindestens 6 Zeichen wählen"); return; }
+    if (p1 !== p2) { toast("Passwörter stimmen nicht überein"); return; }
+    $("#btnSaveSecurity").disabled = true;
+    try {
+      const verifier = await encryptObj({ magic: "FINANZ_COCKPIT_OK" }, p1);
+      vaultPass = p1;
+      secMeta.enabled = true;
+      secMeta.verifier = verifier;
+      secMeta.bio = null; // Bei Passwortwechsel Biometrie neu koppeln
+      saveJson(LS_SEC, secMeta);
+      updateLockUi();
+      // Falls bereits lokale Portfolio-Daten da sind, direkt verschlüsseln
+      const hasAny = invState.data.portfolios.rico.length + invState.data.portfolios.benedict.length + invState.data.portfolios.fiona.length > 0;
+      if (hasAny) await persistVault();
+      else toast("Master-Passwort gespeichert 🔐 – jetzt kannst du Fingerabdruck einrichten!");
+      $("#secPass1").value = "";
+      $("#secPass2").value = "";
+      resetIdle();
+    } finally {
+      $("#btnSaveSecurity").disabled = false;
+    }
+  };
+  $("#btnSetupBio").onclick = setupBiometric;
+  $("#btnRemoveBio").onclick = () => {
+    secMeta.bio = null;
+    saveJson(LS_SEC, secMeta);
+    updateLockUi();
+    toast("Fingerabdruck entfernt");
+  };
+
+  $("#btnUnlockPass").onclick = async () => {
+    const ok = await unlockWithPassword($("#lockPass").value);
+    if (!ok) $("#lockErr").textContent = "Falsches Master-Passwort.";
+    else { toast("Entsperrt 🔓"); resetIdle(); }
+  };
+  $("#lockPass").addEventListener("keydown", e => { if (e.key === "Enter") $("#btnUnlockPass").click(); });
+  $("#btnUnlockBio").onclick = unlockBiometric;
+
+  // Portfolio-Umschalter
+  $("#invPortfolioChips").addEventListener("click", e => {
+    const c = e.target.closest(".chip");
+    if (!c) return;
+    invState.activePf = c.dataset.pf;
+    renderInvestTab();
+  });
+  $("#invBtcPricePill").onclick = fetchLiveBtcPrice;
+
+  // XML-Import
+  $("#btnInvImportXml").onclick = () => {
+    if (invState.activePf === "all") {
+      toast("Bitte zuerst das Ziel-Portfolio (Rico, Benedict oder Fiona) oben auswählen");
+      return;
+    }
+    $("#invXmlFile").value = "";
+    $("#invXmlFile").click();
+  };
+  $("#invXmlFile").addEventListener("change", async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    try {
+      const txt = await file.text();
+      const parsed = parsePortfolioPerformanceXml(txt);
+      const target = invState.data.portfolios[invState.activePf];
+      const existing = new Set(target.map(x => x.id));
+      let added = 0;
+      parsed.txs.forEach(t => {
+        if (!existing.has(t.id)) { target.push(t); existing.add(t.id); added++; }
+      });
+      Object.assign(invState.data.prices, parsed.prices);
+      Object.assign(invState.data.hvpi, parsed.hvpi);
+      renderInvestTab();
+      toast(`${added} Käufe in "${invState.activePf}" importiert (${parsed.txs.length - added} bereits vorhanden)`);
+      if (vaultPass) await persistVault();
+      else toast("Tipp: Klicke auf '🔓 Schutz', um die Daten verschlüsselt im Tresor zu speichern!");
+    } catch (err) {
+      toast("XML-Import fehlgeschlagen: " + err.message);
+    }
+  });
+
+  // Manueller BTC-Kauf (Portfolio Performance Stil: Stück/Sats × Kurs = Kurswert + Gebühren + Steuern + Sonstige)
+  let txUnit = "btc";
+  function qtyToBtc(val){ return txUnit === "sats" ? (val / 1e8) : val; }
+  function btcToQty(btc){ return txUnit === "sats" ? Math.round(btc * 1e8) : Number(btc.toFixed(8)); }
+
+  function updateTxTotal(){
+    const net = parseFloat($("#txNetEur").value) || 0;
+    const fee = parseFloat($("#txFee").value) || 0;
+    const tax = parseFloat($("#txTax").value) || 0;
+    const oth = parseFloat($("#txOtherCost").value) || 0;
+    const isSell = $("#txType").value === "SELL";
+    const total = isSell ? Math.max(0, net - fee - tax - oth) : (net + fee + tax + oth);
+    $("#txTotalDisplay").textContent = eur(total);
+    return { net, fee, tax, oth, total };
+  }
+
+  function resetAddTxForm(){
+    $("#txPf").value = invState.activePf === "all" ? "rico" : invState.activePf;
+    $("#txDate").value = new Date().toISOString().slice(0, 10);
+    $("#txTime").value = "00:00";
+    $("#txQty").value = "";
+    $("#txPrice").value = invState.btcPrice ? Math.round(invState.btcPrice * 100) / 100 : "";
+    $("#txNetEur").value = "";
+    $("#txFee").value = "0";
+    $("#txTax").value = "0";
+    $("#txOtherCost").value = "0";
+    $("#txNote").value = "";
+    updateTxTotal();
+  }
+
+  $("#txUnitChips").addEventListener("click", e => {
+    const c = e.target.closest(".chip");
+    if (!c || c.dataset.u === txUnit) return;
+    const curVal = parseFloat($("#txQty").value) || 0;
+    const btc = qtyToBtc(curVal);
+    txUnit = c.dataset.u;
+    $$("#txUnitChips .chip").forEach(x => x.classList.toggle("active", x.dataset.u === txUnit));
+    $("#lblTxQty").textContent = txUnit === "sats" ? "Stück (Satoshis)" : "Stück (BTC)";
+    $("#txQty").placeholder = txUnit === "sats" ? "z. B. 25000" : "0.00000000";
+    if (curVal > 0) $("#txQty").value = btcToQty(btc);
+  });
+
+  $("#txQty").addEventListener("input", () => {
+    const btc = qtyToBtc(parseFloat($("#txQty").value) || 0);
+    const pr = parseFloat($("#txPrice").value) || 0;
+    const net = parseFloat($("#txNetEur").value) || 0;
+    if (btc > 0 && pr > 0) $("#txNetEur").value = (btc * pr).toFixed(2);
+    else if (btc > 0 && net > 0) $("#txPrice").value = (net / btc).toFixed(2);
+    updateTxTotal();
+  });
+  $("#txPrice").addEventListener("input", () => {
+    const btc = qtyToBtc(parseFloat($("#txQty").value) || 0);
+    const pr = parseFloat($("#txPrice").value) || 0;
+    const net = parseFloat($("#txNetEur").value) || 0;
+    if (btc > 0 && pr > 0) $("#txNetEur").value = (btc * pr).toFixed(2);
+    else if (net > 0 && pr > 0) $("#txQty").value = btcToQty(net / pr);
+    updateTxTotal();
+  });
+  $("#txNetEur").addEventListener("input", () => {
+    const net = parseFloat($("#txNetEur").value) || 0;
+    const pr = parseFloat($("#txPrice").value) || 0;
+    const btc = qtyToBtc(parseFloat($("#txQty").value) || 0);
+    if (net > 0 && pr > 0) $("#txQty").value = btcToQty(net / pr);
+    else if (net > 0 && btc > 0) $("#txPrice").value = (net / btc).toFixed(2);
+    updateTxTotal();
+  });
+  ["#txFee","#txTax","#txOtherCost","#txType"].forEach(s => $(s).addEventListener("input", updateTxTotal));
+
+  $("#btnInvAddTx").onclick = () => {
+    resetAddTxForm();
+    $("#addTxModal").classList.add("open");
+  };
+  $("#btnCloseAddTx").onclick = () => $("#addTxModal").classList.remove("open");
+  $("#addTxModal").addEventListener("click", e => { if (e.target.id === "addTxModal") $("#addTxModal").classList.remove("open"); });
+
+  async function saveAddTx(keepOpen){
+    const pf = $("#txPf").value;
+    const type = $("#txType").value;
+    const date = $("#txDate").value;
+    const time = $("#txTime").value.trim() || "00:00";
+    let btc = qtyToBtc(parseFloat($("#txQty").value) || 0);
+    let price = parseFloat($("#txPrice").value) || 0;
+    const { net, fee, tax, oth, total } = updateTxTotal();
+    const note = $("#txNote").value.trim();
+
+    if (!date) { toast("Bitte ein Kaufdatum wählen"); return; }
+    if (!btc && net > 0 && price > 0) btc = net / price;
+    if (!price && btc > 0 && net > 0) price = net / btc;
+    if (!btc || total <= 0) { toast("Bitte Stück (BTC/Sats) und Kurs oder Kurswert eingeben"); return; }
+
+    const id = `${date}|${type}|${total.toFixed(2)}|${Math.round(btc*1e8)}|${Date.now()}`;
+    invState.data.portfolios[pf].push({
+      id, date, time, type,
+      eur: Math.round(total * 100) / 100,
+      fee: Math.round(fee * 100) / 100,
+      tax: Math.round(tax * 100) / 100,
+      otherCost: Math.round(oth * 100) / 100,
+      btc,
+      price: Math.round(price * 100) / 100,
+      note
+    });
+    invState.activePf = pf;
+    renderInvestTab();
+    if (keepOpen) {
+      resetAddTxForm();
+      $("#txPf").value = pf;
+    } else {
+      $("#addTxModal").classList.remove("open");
+    }
+    if (vaultPass) await persistVault();
+    else toast("Transaktion übernommen – bitte über '🔓 Schutz' verschlüsseln & sichern!");
+  }
+  $("#btnSaveAddTx").onclick = () => saveAddTx(false);
+  $("#btnSaveAddTxNew").onclick = () => saveAddTx(true);
+
+  $("#invTxTable").addEventListener("click", async e => {
+    const del = e.target.closest("[data-del-tx]");
+    if (!del || invState.activePf === "all") return;
+    const id = del.dataset.delTx;
+    invState.data.portfolios[invState.activePf] = invState.data.portfolios[invState.activePf].filter(x => x.id !== id);
+    renderInvestTab();
+    if (vaultPass) await persistVault();
+  });
+
   /* ---------- Init ---------- */
+  updateLockUi();
+  fetchLiveBtcPrice();
+  if (secMeta.enabled) {
+    lockCockpit();
+  }
   if (cache && cache.budget && cfg.url && cfg.token) {
     state.isDemo = false;
     state.budget = cache.budget;
