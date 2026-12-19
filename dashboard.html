@@ -641,6 +641,7 @@ tr:hover td{background:var(--hover-row)}
         <span class="pill ok" id="invVaultPill" title="Ende-zu-Ende AES-256-GCM verschlüsselt">🔐 Tresor</span>
         <input type="file" id="invXmlFile" accept=".xml,.csv" style="display:none">
         <button class="btn" id="btnInvImportXml">📂 XML / CSV importieren</button>
+        <button class="btn ghost" id="btnInvClearPf" title="Aktuelles Portfolio leeren (z. B. vor erneutem XML-Import)" style="color:var(--bad)">🗑️ Leeren</button>
         <button class="btn primary" id="btnInvAddTx">+ BTC-Kauf</button>
       </div>
     </div>
@@ -3303,6 +3304,22 @@ tr:hover td{background:var(--hover-row)}
     renderInvestTab();
   });
   $("#invBtcPricePill").onclick = fetchLiveBtcPrice;
+
+  // Portfolio leeren (mit Sicherheitsabfrage)
+  $("#btnInvClearPf")?.addEventListener("click", async () => {
+    if (invState.activePf === "all") {
+      toast("Bitte zuerst ein einzelnes Portfolio (Rico, Benedict oder Fiona) auswählen");
+      return;
+    }
+    const label = { rico: "Rico", benedict: "Benedict", fiona: "Fiona" }[invState.activePf] || invState.activePf;
+    const cnt = (invState.data.portfolios[invState.activePf] || []).length;
+    if (!cnt) { toast(`Portfolio "${label}" ist bereits leer.`); return; }
+    if (!confirm(`Wirklich alle ${cnt} Transaktionen im Portfolio "${label}" löschen? Danach kannst du die XML/CSV sauber neu importieren.`)) return;
+    invState.data.portfolios[invState.activePf] = [];
+    renderInvestTab();
+    toast(`Portfolio "${label}" geleert (${cnt} Einträge entfernt).`);
+    if (vaultPass) await persistVault();
+  });
 
   // XML-Import
   $("#btnInvImportXml").onclick = () => {
