@@ -389,6 +389,7 @@ tr:hover td{background:var(--hover-row)}
     <button data-tab="raten">Raten & Geplant</button>
     <button data-tab="invest">Investitionen</button>
     <button data-tab="wealth">Vermögen</button>
+    <button data-tab="macro">Makro &amp; Zyklen</button>
     <button data-tab="year">Jahresverlauf</button>
   </nav>
 
@@ -772,6 +773,51 @@ tr:hover td{background:var(--hover-row)}
     </div>
   </section>
 
+  <!-- TAB 5B: MAKRO & ZYKLEN (EURO VS. BITCOIN) -->
+  <section class="tab-panel" id="tab-macro">
+    <div class="card" style="margin-bottom:14px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <div>
+        <strong style="font-size:15px">🌍 Makro, Euro-Kaufkraft &amp; Bitcoin-Zyklen</strong>
+        <span style="color:var(--muted);font-size:12px;margin-left:8px">Euroraum (EZB M2 &amp; HVPI seit 1999) im direkten Vergleich zu Bitcoins Geldpolitik</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <span class="pill" id="macroStatusPill" title="Wird beim Öffnen automatisch von der EZB geladen">Basis: EZB &amp; Eurostat (1999–2026)</span>
+      </div>
+    </div>
+
+    <div class="kpi-grid" id="macroKpis"></div>
+
+    <div class="card" style="margin-bottom:18px">
+      <div class="card-head">
+        <h2>📈 EZB-Geldmenge M2 vs. Euroraum-Inflation (Index 1999 = 100)</h2>
+        <small>Schere zwischen Geldmengenausweitung und offiziellem Verbraucherpreisindex</small>
+      </div>
+      <div class="chart-legend">
+        <span><i class="swatch" style="background:#ef4444"></i>EZB-Geldmenge M2 (Euroraum)</span>
+        <span><i class="swatch" style="background:#f59e0b"></i>Offizielle HVPI-Inflation (Index 1999=100)</span>
+      </div>
+      <div class="chart-box" id="macroChart"></div>
+      <div id="macroTip" style="font-size:12px;color:var(--muted);margin-top:8px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px"></div>
+    </div>
+
+    <div class="two-col" style="margin-bottom:18px">
+      <div class="card">
+        <div class="card-head">
+          <h2>⛏️ Bitcoin Halving-Zyklen (#0 bis #33)</h2>
+          <small>Exakte Satoshi-Halbierung · inkl. aktuellem Zyklus &amp; deinem Alter</small>
+        </div>
+        <div class="tbl-wrap" id="macroHalvings" style="max-height:460px;overflow-y:auto"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>📅 Bitcoin Jahresrenditen &amp; Geldmenge (2010–heute)</h2>
+          <small id="macroBtcSummary">Mittelwert &amp; CAGR</small>
+        </div>
+        <div class="tbl-wrap" id="macroBtcYears" style="max-height:460px;overflow-y:auto"></div>
+      </div>
+    </div>
+  </section>
+
   <!-- TAB 6: JAHRESVERLAUF -->
   <section class="tab-panel" id="tab-year">
     <div class="kpi-grid" id="yearKpis"></div>
@@ -789,6 +835,22 @@ tr:hover td{background:var(--hover-row)}
         <span><i class="swatch" style="background:#38bdf8"></i>BTC-Investitionen</span>
       </div>
       <div class="chart-box" id="yearChart"></div>
+    </div>
+    <div class="two-col" style="margin-bottom:18px">
+      <div class="card">
+        <div class="card-head">
+          <h2>🎉 Monats-Überschüsse („Happy Ends“)</h2>
+          <small>Operativer Überschuss je Monat (ohne Kreditaufnahme &amp; BTC)</small>
+        </div>
+        <div id="yearHappyEnds" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:8px"></div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <h2>🏆 Top-Ausgabenkategorien <span id="yrTopYear">2026</span></h2>
+          <small>Alle laufenden Kategorien ohne BTC &amp; Kredit</small>
+        </div>
+        <div id="yearTopCats" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
     </div>
     <div class="card">
       <div class="card-head">
@@ -1807,6 +1869,60 @@ tr:hover td{background:var(--hover-row)}
     svg += `</svg>`;
     $("#yearChart").innerHTML = svg;
 
+    // Jahresrückblick-Erweiterung: Happy Ends + Top-Ausgabenkategorien
+    const happyEl = $("#yearHappyEnds");
+    if (happyEl) {
+      const maxAbs = Math.max(100, ...activeIdx.map(i => Math.abs(((z[2]?.[i]||0)-(kred[i]||0)) - (z[31]?.[i]||0))));
+      happyEl.innerHTML = mon.map((mName, i) => {
+        const has = (z[4]?.[i]||0) > 0;
+        const einV = (z[2]?.[i]||0) - (kred[i]||0);
+        const bilO = einV - (z[31]?.[i]||0);
+        const w = has ? Math.min(100, Math.round((Math.abs(bilO) / maxAbs) * 100)) : 0;
+        const col = !has ? "var(--muted)" : bilO >= 0 ? "var(--good)" : "var(--bad)";
+        return `<div style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:rgba(148,163,184,.04)">
+          <div style="font-size:11px;color:var(--muted);display:flex;justify-content:space-between"><span>${esc(mName)}</span><span>${has?(bilO>=0?"✓":"!"):"–"}</span></div>
+          <div style="font-size:15px;font-weight:700;color:${col};margin:3px 0 5px">${has ? eurSign(bilO) : "–"}</div>
+          <div style="height:4px;border-radius:2px;background:var(--border);overflow:hidden"><div style="height:100%;width:${w}%;background:${col}"></div></div>
+        </div>`;
+      }).join("");
+    }
+    const topEl = $("#yearTopCats");
+    if (topEl) {
+      const yrTopEl = $("#yrTopYear");
+      if (yrTopEl) yrTopEl.textContent = j.jahr;
+      let catRows = [
+        [5, "Miete"], [6, "Strom"], [7, "Internet"], [8, "Mobilfunk"],
+        [10, "Versicherungen"], [11, "Spenden"], [12, "Abos / Mitgliedschaften"],
+        [18, "Bildung"], [19, "Gesundheit / NEM"], [20, "Lebensmittel / Einkäufe"],
+        [21, "Urlaub"], [22, "Shopping / Einrichtung"], [23, "Kleidung"],
+        [24, "Unterhaltung / Freizeit"], [25, "Filme / Streaming / Gaming"],
+        [26, "Mobilität"], [27, "Frisör"], [28, "Sonstiges / Geschenke"]
+      ].map(([rowIdx, label]) => ({ label, total: sum(z[rowIdx]) }))
+        .filter(c => c.total > 0)
+        .sort((a, b) => b.total - a.total);
+      if (!catRows.length) {
+        catRows = [[4, "Fixkosten"], [9, "Optionale Kosten"], [15, "Kredit"], [16, "Sonstige Ausgaben"]]
+          .map(([rowIdx, label]) => ({ label, total: sum(z[rowIdx]) }))
+          .filter(c => c.total > 0)
+          .sort((a, b) => b.total - a.total);
+      }
+      const maxCat = Math.max(1, ...catRows.map(c => c.total));
+      topEl.innerHTML = catRows.slice(0, 10).map((c, idx) => {
+        const pct = Math.round((c.total / maxCat) * 100);
+        const share = sAusOhne > 0 ? Math.round((c.total / sAusOhne) * 100) : 0;
+        return `<div>
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px">
+            <span><b>${idx + 1}.</b> ${esc(c.label)}</span>
+            <span class="num"><b>${eur0(c.total)}</b> <small style="color:var(--muted)">(${share} %)</small></span>
+          </div>
+          <div style="height:6px;border-radius:3px;background:var(--border);overflow:hidden">
+            <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,var(--accent),#38bdf8)"></div>
+          </div>
+        </div>`;
+      }).join("");
+    }
+    if (typeof renderMacroTab === "function") renderMacroTab();
+
     // Year table
     $("#yearTable").innerHTML = `
       <table>
@@ -2658,6 +2774,31 @@ tr:hover td{background:var(--hover-row)}
     if (marketVal > 0) cashflows.push({ date: new Date(), amount: marketVal });
     const izf = computeXirr(cashflows);
 
+    // IZF bis zum letzten Bitcoin-Allzeithoch (ATH)
+    let athYm = "2025-10", athPrice = 101040;
+    Object.entries(invState.data.prices || {}).forEach(([ym, pr]) => {
+      if (pr > athPrice) { athPrice = pr; athYm = ym; }
+    });
+    if (curPrice > athPrice) { athPrice = curPrice; athYm = new Date().toISOString().slice(0, 7); }
+    const athEndStr = athYm + "-28";
+    const athDt = new Date(athEndStr + "T12:00:00");
+    let athBtc = 0;
+    const athFlows = [];
+    txs.forEach(t => {
+      if (t.date <= athEndStr) {
+        const dt = new Date(t.date + "T12:00:00");
+        if (t.type === "SELL") {
+          athBtc = Math.max(0, athBtc - t.btc);
+          athFlows.push({ date: dt, amount: Math.max(0, t.eur - t.fee - t.tax - t.otherCost) });
+        } else {
+          athBtc += t.btc;
+          athFlows.push({ date: dt, amount: -t.eur });
+        }
+      }
+    });
+    if (athBtc > 0 && athFlows.length) athFlows.push({ date: athDt, amount: athBtc * athPrice });
+    const izfAth = athFlows.length >= 2 ? computeXirr(athFlows) : null;
+
     // Steuer-Ampel (365 Tage Haltefrist DE)
     const now = new Date();
     const cutoff = new Date(now.getFullYear() - 1, now.getMonth(), now.getDate());
@@ -2694,7 +2835,7 @@ tr:hover td{background:var(--hover-row)}
       <div class="card kpi">
         <div class="k-head"><span>Interner Zinsfuß (IZF)</span><span>p. a.</span></div>
         <div class="k-val num ${izf===null?'':izf>=0?'pos':'neg'}">${izf===null ? '–' : (izf>=0?'+':'') + (izf*100).toFixed(2) + ' %'}</div>
-        <div class="k-sub">Geldgewichtete Jahresrendite (ideal für Sparpläne)</div>
+        <div class="k-sub">${izfAth===null ? 'Geldgewichtete Jahresrendite' : `Best-Case am ATH (${eur0(athPrice)} · ${athYm}): <strong class="pos">${(izfAth>=0?'+':'') + (izfAth*100).toFixed(2)} % p. a.</strong>`}</div>
       </div>
       <div class="card kpi">
         <div class="k-head"><span>Steuer-Ampel (&gt; 1 J.)</span><span class="pos">${taxFreePct} % frei</span></div>
@@ -3840,9 +3981,245 @@ tr:hover td{background:var(--hover-row)}
     toast("CSV-Export heruntergeladen.");
   });
 
+  /* ---------- Makro & Bitcoin-Zyklen (EZB M2, Euroraum HVPI, Halvings, Jahresrenditen) ---------- */
+  // Offizielle Jahreswerte Euroraum: [Jahr, HVPI-Jahresinflation %, EZB-M2 Bio. EUR]
+  const EURO_MACRO_ANNUAL = [
+    [1999, 1.1, 3.99], [2000, 2.1, 4.24], [2001, 2.4, 4.65], [2002, 2.3, 4.96],
+    [2003, 2.1, 5.29], [2004, 2.1, 5.64], [2005, 2.2, 6.13], [2006, 2.2, 6.72],
+    [2007, 2.1, 7.39], [2008, 3.3, 8.05], [2009, 0.3, 8.21], [2010, 1.6, 8.43],
+    [2011, 2.7, 8.63], [2012, 2.5, 9.03], [2013, 1.4, 9.26], [2014, 0.4, 9.65],
+    [2015, 0.2, 10.22], [2016, 0.2, 10.76], [2017, 1.5, 11.33], [2018, 1.8, 11.86],
+    [2019, 1.2, 12.60], [2020, 0.3, 13.98], [2021, 2.6, 14.96], [2022, 8.4, 15.56],
+    [2023, 5.4, 15.54], [2024, 2.4, 16.05], [2025, 2.4, 16.32], [2026, 3.0, 16.54]
+  ];
+  let macroLive = { hicpYoy: null, m2Tril: null, loadedAt: null };
+
+  // Historische Bitcoin-Jahresrenditen (aus 2023-01-21_Bitcoin_Kurse, USD)
+  const BTC_ANNUAL_HIST = [
+    [2010, null, 1643325, 0.08, 0.30, 275],
+    [2011, 0.30, 5053525, 0.30, 4.60, 1433],
+    [2012, 4.90, 8017677, 4.60, 13.30, 189],
+    [2013, 13.40, 10625137, 13.30, 758, 5595],
+    [2014, 884.30, 12209676, 758, 320, -58],
+    [2015, 287.10, 13687185, 320, 431, 35],
+    [2016, 430.70, 15033109, 431, 964, 124],
+    [2017, 1033.30, 16077931, 964, 14112, 1364],
+    [2018, 15156.60, 16780743, 14112, 3693, -74],
+    [2019, 3780.10, 17456731, 3693, 7200, 95],
+    [2020, 7343.10, 18139231, 7200, 28990, 303],
+    [2021, 32958.90, 18589165, 28990, 47687, 64],
+    [2022, 46430.20, 18920121, 47687, 16641, -65],
+    [2023, 16674.20, 19250959, 16641, 42273, 154],
+    [2024, 42836.10, 19584298, 44183, 93557, 112],
+    [2025, 98167.50, 19804931, 94560, 87613, -7]
+  ];
+
+  async function fetchEcbLiveMacro() {
+    const pill = $("#macroStatusPill");
+    if (pill) pill.textContent = "Lade EZB-Daten…";
+    try {
+      const [rHicp, rM2] = await Promise.all([
+        fetch("https://data-api.ecb.europa.eu/service/data/ICP/M.U2.N.000000.4.ANR?lastNObservations=12&format=jsondata"),
+        fetch("https://data-api.ecb.europa.eu/service/data/BSI/M.U2.N.V.M20.X.1.U2.2300.Z01.E?lastNObservations=3&format=jsondata")
+      ]);
+      if (rHicp.ok) {
+        const j = await rHicp.json();
+        const obs = Object.values(j?.dataSets?.[0]?.series?.["0:0:0:0:0:0"]?.observations || {});
+        if (obs.length) {
+          const vals = obs.map(a => Number(a[0])).filter(v => !isNaN(v));
+          if (vals.length) macroLive.hicpYoy = vals.reduce((a, b) => a + b, 0) / vals.length;
+        }
+      }
+      if (rM2.ok) {
+        const j = await rM2.json();
+        const obs = Object.values(j?.dataSets?.[0]?.series?.["0:0:0:0:0:0:0:0:0"]?.observations || {});
+        if (obs.length) {
+          const lastM2Mil = Number(obs[obs.length - 1][0]);
+          if (lastM2Mil > 1000000) macroLive.m2Tril = lastM2Mil / 1e6;
+        }
+      }
+      macroLive.loadedAt = new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      if (pill) pill.textContent = `EZB Live (${macroLive.loadedAt})`;
+      renderMacroTab();
+    } catch {
+      if (pill) pill.textContent = "Basis: EZB & Eurostat (1999–2026)";
+    }
+  }
+
+  function renderMacroTab() {
+    const kpiEl = $("#macroKpis");
+    const chartEl = $("#macroChart");
+    const tipEl = $("#macroTip");
+    const halvEl = $("#macroHalvings");
+    const btcEl = $("#macroBtcYears");
+    if (!kpiEl || !chartEl || !halvEl || !btcEl) return;
+
+    // 1. Euro HVPI & M2 Indizes berechnen (Basis 1999 = 100)
+    let hvpiIdx = 100, hvpi2002 = 100;
+    const m2Base = EURO_MACRO_ANNUAL[0][2];
+    const series = EURO_MACRO_ANNUAL.map(([yr, inf, m2], idx) => {
+      if (idx > 0) hvpiIdx = hvpiIdx * (1 + inf / 100);
+      if (yr === 2002) hvpi2002 = hvpiIdx;
+      const effM2 = (idx === EURO_MACRO_ANNUAL.length - 1 && macroLive.m2Tril) ? macroLive.m2Tril : m2;
+      return { yr, inf, m2: effM2, hvpiIdx, m2Idx: (effM2 / m2Base) * 100 };
+    });
+    const last = series[series.length - 1];
+    const loss1999 = (1 - 100 / last.hvpiIdx) * 100;
+    const val100_1999 = 100 * (100 / last.hvpiIdx);
+    const loss2002 = (1 - hvpi2002 / last.hvpiIdx) * 100;
+    const val100_2002 = 100 * (hvpi2002 / last.hvpiIdx);
+
+    const curYoy = macroLive.hicpYoy !== null ? macroLive.hicpYoy : last.inf;
+    const curMonthly = (Math.pow(1 + curYoy / 100, 1 / 12) - 1) * 100;
+    const m2GrowthPct = ((last.m2 / m2Base) - 1) * 100;
+
+    kpiEl.innerHTML = `
+      <div class="card kpi">
+        <div class="k-head"><span>Euro-Kaufkraftverlust (seit 1999)</span><span class="neg">-${loss1999.toFixed(1)} %</span></div>
+        <div class="k-val num neg">${val100_1999.toFixed(2)} €</div>
+        <div class="k-sub">Restwert von 100 € (01.01.1999) · Seit Bargeld 2002: <b>-${loss2002.toFixed(1)} %</b> (${val100_2002.toFixed(2)} €)</div>
+      </div>
+      <div class="card kpi">
+        <div class="k-head"><span>Euroraum-Inflation (12M)</span><span>HVPI</span></div>
+        <div class="k-val num warn-c">${curYoy.toFixed(2)} % p. a.</div>
+        <div class="k-sub">Ø pro Monat (letzte 12 Mon.): <b>+${curMonthly.toFixed(2)} % / Mon.</b></div>
+      </div>
+      <div class="card kpi">
+        <div class="k-head"><span>EZB-Geldmenge M2 (seit 1999)</span><span class="neg">+${m2GrowthPct.toFixed(0)} %</span></div>
+        <div class="k-val num">${last.m2.toFixed(2)} Bio. €</div>
+        <div class="k-sub">Start 1999: ${m2Base.toFixed(2)} Bio. € · Faktor <b>${(last.m2 / m2Base).toFixed(2)}×</b></div>
+      </div>
+      <div class="card kpi">
+        <div class="k-head"><span>Bitcoin-Geldpolitik (Zyklus #4)</span><span class="pos">0,84 % p. a.</span></div>
+        <div class="k-val num btc-c">450 BTC / Tag</div>
+        <div class="k-sub">Gemint: <b>~95,1 %</b> von 21 Mio. · Halbierung alle 210.000 Blöcke</div>
+      </div>
+    `;
+
+    // 2. SVG Chart: M2-Index vs. HVPI-Index (1999 = 100)
+    const W = 820, H = 260, padL = 58, padR = 20, padT = 20, padB = 32;
+    const plotW = W - padL - padR, plotH = H - padT - padB;
+    const maxIdx = Math.ceil(Math.max(...series.map(s => s.m2Idx), 420) / 50) * 50;
+    const xPos = i => padL + (plotW * i) / Math.max(1, series.length - 1);
+    const yPos = v => padT + plotH - ((v - 80) / (maxIdx - 80)) * plotH;
+
+    let grid = "";
+    [100, 200, 300, 400].forEach(val => {
+      if (val > maxIdx) return;
+      const y = yPos(val);
+      grid += `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="var(--border)" stroke-width="1"/>`;
+      grid += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="var(--muted)" font-size="11">${val}</text>`;
+    });
+    const xLbls = series.map((s, i) => {
+      if (i % 4 !== 0 && i !== series.length - 1) return "";
+      return `<text x="${xPos(i).toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="var(--muted)" font-size="11">${s.yr}</text>`;
+    }).join("");
+    const lineOf = (fn, col, w) => `<polyline fill="none" stroke="${col}" stroke-width="${w}" stroke-linejoin="round" points="${series.map((s, i) => `${xPos(i).toFixed(1)},${yPos(fn(s)).toFixed(1)}`).join(" ")}"/>`;
+
+    chartEl.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;overflow:visible">
+      ${grid}
+      ${lineOf(s => s.hvpiIdx, "#f59e0b", 2.4)}
+      ${lineOf(s => s.m2Idx, "#ef4444", 2.6)}
+      ${xLbls}
+      <line id="macroGuide" x1="0" y1="${padT}" x2="0" y2="${padT + plotH}" stroke="var(--text)" stroke-width="1" stroke-dasharray="3 3" opacity="0"/>
+      <circle id="macroDotM2" cx="0" cy="0" r="4" fill="#ef4444" opacity="0"/>
+      <circle id="macroDotInf" cx="0" cy="0" r="4" fill="#f59e0b" opacity="0"/>
+    </svg>`;
+
+    const svgNode = chartEl.querySelector("svg");
+    if (svgNode) {
+      svgNode.onmousemove = ev => {
+        const rect = svgNode.getBoundingClientRect();
+        const svgX = ((ev.clientX - rect.left) / rect.width) * W;
+        const idx = Math.max(0, Math.min(series.length - 1, Math.round(((svgX - padL) / plotW) * (series.length - 1))));
+        const d = series[idx];
+        const cx = xPos(idx);
+        const g = $("#macroGuide"), dm = $("#macroDotM2"), di = $("#macroDotInf");
+        if (g) { g.setAttribute("x1", cx); g.setAttribute("x2", cx); g.setAttribute("opacity", "0.55"); }
+        if (dm) { dm.setAttribute("cx", cx); dm.setAttribute("cy", yPos(d.m2Idx)); dm.setAttribute("opacity", "1"); }
+        if (di) { di.setAttribute("cx", cx); di.setAttribute("cy", yPos(d.hvpiIdx)); di.setAttribute("opacity", "1"); }
+        if (tipEl) {
+          tipEl.innerHTML = `<span><b>${d.yr}</b> · M2: <b style="color:#ef4444">${d.m2.toFixed(2)} Bio. €</b> (Index ${d.m2Idx.toFixed(0)}) · HVPI-Index: <b style="color:#f59e0b">${d.hvpiIdx.toFixed(1)}</b> (Jahresrate ${d.inf.toFixed(1)} %)</span><span>Restwert von 100 € (1999): ${(10000 / d.hvpiIdx).toFixed(2)} €</span>`;
+        }
+      };
+      svgNode.onmouseleave = () => {
+        ["#macroGuide", "#macroDotM2", "#macroDotInf"].forEach(id => { const el = $(id); if (el) el.setAttribute("opacity", "0"); });
+      };
+    }
+    if (tipEl) {
+      tipEl.innerHTML = `<span><b>${last.yr}</b>: M2-Index <b>${last.m2Idx.toFixed(0)}</b> (${last.m2.toFixed(2)} Bio. €) · HVPI-Index <b>${last.hvpiIdx.toFixed(1)}</b></span><span>Bewege die Maus über das Diagramm</span>`;
+    }
+
+    // 3. Bitcoin Halving-Zyklen (#0 bis #32, exakte Satoshi-Halbierung behebt #24-Fehler!)
+    const halvKnownDates = { 0: "03.01.2009", 1: "28.11.2012", 2: "09.07.2016", 3: "11.05.2020", 4: "20.04.2024" };
+    let rewardSats = 50 * 1e8;
+    let totalSats = 0;
+    const halvRows = [];
+    for (let h = 0; h <= 32; h++) {
+      const yrEst = h === 0 ? 2009 : (2012 + (h - 1) * 4);
+      const dateStr = halvKnownDates[h] || String(yrEst);
+      const block = h * 210000;
+      const minedCycleBtc = (rewardSats * 210000) / 1e8;
+      const perDay = (rewardSats * 144) / 1e8;
+      const perYear = (rewardSats * 144 * 365) / 1e8;
+      const totalAtStartBtc = totalSats / 1e8;
+      const inflPct = totalAtStartBtc > 0 ? (perYear / totalAtStartBtc) * 100 : null;
+      const sharePct = (totalAtStartBtc / 21000000) * 100;
+      const restPct = 100 - sharePct;
+      const ricoAge = yrEst - 1988; // Jahrgang 1988
+      halvRows.push({
+        h, dateStr, block, reward: rewardSats / 1e8, perDay, totalAtStartBtc,
+        sharePct, restPct, inflPct, ricoAge, isCurrent: h === 4
+      });
+      totalSats += rewardSats * 210000;
+      rewardSats = Math.floor(rewardSats / 2);
+      if (rewardSats === 0) break;
+    }
+    halvEl.innerHTML = `<table>
+      <thead><tr><th>#</th><th>Datum</th><th class="num">Blockhöhe</th><th class="num">Reward</th><th class="num">BTC/Tag</th><th class="num">Gemint %</th><th class="num">Inflation</th><th class="num">Alter</th></tr></thead>
+      <tbody>${halvRows.map(r => `<tr style="${r.isCurrent ? "background:rgba(16,185,129,.12);font-weight:700" : ""}">
+        <td>#${r.h}${r.isCurrent ? " ★" : ""}</td>
+        <td>${r.dateStr}</td>
+        <td class="num">${r.block.toLocaleString("de-DE")}</td>
+        <td class="num">${r.reward >= 0.01 ? r.reward.toFixed(4).replace(/\.?0+$/, "") : r.reward.toFixed(8)}</td>
+        <td class="num">${r.perDay >= 1 ? r.perDay.toFixed(1) : r.perDay.toFixed(6)}</td>
+        <td class="num">${r.sharePct.toFixed(2)} %</td>
+        <td class="num">${r.inflPct === null ? "–" : r.inflPct.toFixed(2) + " %"}</td>
+        <td class="num">${r.ricoAge} J.</td>
+      </tr>`).join("")}</tbody>
+    </table>`;
+
+    // 4. BTC Jahresrenditen-Tabelle (inkl. Live-Fortschreibung 2026)
+    const curBtcUsdEst = invState.btcPrice > 0 ? Math.round(invState.btcPrice * 1.05) : 92000; // EUR->USD Richtwert falls kein USD-Feed
+    const btc2026Ret = Math.round(((curBtcUsdEst / 88812) - 1) * 100);
+    const allYears = [
+      ...BTC_ANNUAL_HIST,
+      [2026, 90621.90, 20125000, 88812, curBtcUsdEst, btc2026Ret, true]
+    ];
+    const rets2010 = allYears.map(r => r[5]);
+    const rets2018 = allYears.filter(r => r[0] >= 2018).map(r => r[5]);
+    const avg2010 = Math.round(rets2010.reduce((a, b) => a + b, 0) / rets2010.length);
+    const avg2018 = Math.round(rets2018.reduce((a, b) => a + b, 0) / rets2018.length);
+    const cagr2010 = (Math.pow(curBtcUsdEst / 0.08, 1 / (allYears.length)) - 1) * 100;
+    const sumEl = $("#macroBtcSummary");
+    if (sumEl) sumEl.textContent = `Ø seit 2010: ${avg2010}% · Ø seit 2018: ${avg2018}% · CAGR: ${cagr2010.toFixed(1)}% p.a.`;
+
+    btcEl.innerHTML = `<table>
+      <thead><tr><th>Jahr</th><th class="num">Menge [BTC]</th><th class="num">01.01. [$]</th><th class="num">31.12. [$]</th><th class="num">Rendite</th></tr></thead>
+      <tbody>${allYears.slice().reverse().map(([yr, p03, qty, p01, p31, ret, isLive]) => `<tr>
+        <td><b>${yr}</b>${isLive ? ' <small style="color:var(--accent)">(Live-Sch.)</small>' : ""}</td>
+        <td class="num">${qty.toLocaleString("de-DE")}</td>
+        <td class="num">${p01 >= 100 ? "$" + Math.round(p01).toLocaleString("de-DE") : "$" + p01.toFixed(2)}</td>
+        <td class="num">${p31 >= 100 ? "$" + Math.round(p31).toLocaleString("de-DE") : "$" + p31.toFixed(2)}</td>
+        <td class="num ${ret >= 0 ? "pos" : "neg"}" style="font-weight:700">${ret >= 0 ? "+" : ""}${ret.toLocaleString("de-DE")} %</td>
+      </tr>`).join("")}</tbody>
+    </table>`;
+  }
+
   /* ---------- Init ---------- */
   updateLockUi();
   fetchLiveBtcPrice();
+  fetchEcbLiveMacro();
   if (secMeta.enabled) {
     lockCockpit();
   }
