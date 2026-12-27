@@ -459,7 +459,7 @@ function renderCatPie(items, totalOut){
     <svg viewBox="0 0 104 104" aria-label="Ausgaben nach Kategorie">
       <circle cx="${C}" cy="${C}" r="${R}" fill="none" stroke="var(--line)" stroke-width="16"/>
       ${arcs}
-      <text x="${C}" y="${C+4}" text-anchor="middle" fill="var(--txt)" font-size="11" font-weight="700">${Math.round(totalOut/100)} €</text>
+      <text x="${C}" y="${C+4}" text-anchor="middle" fill="var(--text)" font-size="11" font-weight="700">${Math.round(totalOut/100)} €</text>
     </svg>
     <div class="pie-leg">${leg}</div>
   `;
