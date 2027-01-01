@@ -2640,26 +2640,33 @@ tr:hover td{background:var(--hover-row)}
       return { txs, prices: {}, hvpi: {} };
     }
 
-    // 2) Pocket Bitcoin Format: type, date, ..., cost.amount, fee.amount, value.amount
+    // 2) Pocket Bitcoin Format: type, date, reference, ..., cost.amount, fee.amount, value.amount
     const iType = idx("type");
     const iDate = idx("date");
+    const iRef = idx("reference");
     const iCost = hdr.findIndex(h => h === "cost.amount" || h === "cost,amount");
     const iFee = hdr.findIndex(h => h === "fee.amount" || h === "fee,amount");
     const iVal = hdr.findIndex(h => h === "value.amount" || h === "value,amount");
     if (iType >= 0 && iDate >= 0 && iCost >= 0 && iVal >= 0) {
+      const POCKET_REF_MAP = { RF02YYU5AK: "benedict", RF72U6VPPD: "fiona" };
+      let hasPocketRefs = false;
       for (let i = 1; i < lines.length; i++) {
         const c = parseCsvLine(lines[i], delim);
         if ((c[iType] || "").toLowerCase() !== "exchange") continue;
         const dt = parseFlexDate(c[iDate]);
+        const ref = iRef >= 0 ? (c[iRef] || "").trim().toUpperCase() : "";
+        const targetPf = POCKET_REF_MAP[ref] || null;
+        if (targetPf) hasPocketRefs = true;
         const cost = parseFlexNum(c[iCost]);
         const fee = iFee >= 0 ? parseFlexNum(c[iFee]) : 0;
         const btc = parseFlexNum(c[iVal]);
         if (!dt || !btc) continue;
         const total = Math.round((cost + fee) * 100) / 100;
         const price = Math.round((cost / btc) * 100) / 100;
-        txs.push({ id: `${dt}|BUY|${total.toFixed(2)}|${Math.round(btc*1e8)}`, date: dt, type: "BUY", eur: total, fee: Math.round(fee*100)/100, tax: 0, otherCost: 0, btc, price, note: "Pocket Bitcoin" });
+        const note = ref ? `Pocket Bitcoin (${ref})` : "Pocket Bitcoin";
+        txs.push({ id: `${dt}|BUY|${total.toFixed(2)}|${Math.round(btc*1e8)}`, date: dt, type: "BUY", eur: total, fee: Math.round(fee*100)/100, tax: 0, otherCost: 0, btc, price, note, targetPf });
       }
-      return { txs, prices: {}, hvpi: {} };
+      return { txs, prices: {}, hvpi: {}, hasPocketRefs };
     }
 
     throw new Error("CSV-Format nicht erkannt (unterstützt: 21bitcoin & Pocket Bitcoin CSV sowie Portfolio Performance XML)");
@@ -3341,7 +3348,7 @@ tr:hover td{background:var(--hover-row)}
     $("#invTxTable").innerHTML = `
       <table>
         <thead>
-          <tr><th>Datum</th>${showPf ? '<th>Portfolio</th>' : ''}<th>Typ</th><th>Belastung</th><th>Kosten</th><th>BTC / Sats</th><th>Kaufkurs</th><th>Wert heute</th><th>Steuer (1 J.)</th><th></th></tr>
+          <tr><th>Datum</th>${showPf ? '<th>Portfolio</th>' : ''}<th>Typ</th><th>Belastung</th><th>Gebühren</th><th>BTC / Sats</th><th>Kaufkurs</th><th>Wert heute</th><th>Steuer (1 J.)</th><th></th></tr>
         </thead>
         <tbody>
           ${sorted.map(t => {
@@ -3480,16 +3487,36 @@ tr:hover td{background:var(--hover-row)}
       const txt = await file.text();
       const isXml = file.name.toLowerCase().endsWith(".xml") || txt.trim().startsWith("<");
       const parsed = isXml ? parsePortfolioPerformanceXml(txt) : parseExchangeCsv(txt);
-      const target = invState.data.portfolios[invState.activePf];
-      const existing = new Set(target.map(x => x.id));
-      let added = 0;
-      parsed.txs.forEach(t => {
-        if (!existing.has(t.id)) { target.push(t); existing.add(t.id); added++; }
-      });
-      Object.assign(invState.data.prices, parsed.prices);
-      Object.assign(invState.data.hvpi, parsed.hvpi);
-      renderInvestTab();
-      toast(`${added} Käufe in "${invState.activePf}" importiert (${parsed.txs.length - added} bereits vorhanden)`);
+      if (parsed.hasPocketRefs) {
+        const counts = { benedict: 0, fiona: 0 };
+        let skipped = 0;
+        parsed.txs.forEach(t => {
+          const pfKey = t.targetPf || (invState.activePf !== "all" ? invState.activePf : null);
+          if (!pfKey || !invState.data.portfolios[pfKey]) return;
+          const list = invState.data.portfolios[pfKey];
+          const cleanTx = { ...t };
+          delete cleanTx.targetPf;
+          if (!list.some(x => x.id === cleanTx.id)) {
+            list.push(cleanTx);
+            counts[pfKey] = (counts[pfKey] || 0) + 1;
+          } else {
+            skipped++;
+          }
+        });
+        renderInvestTab();
+        toast(`Pocket-Import: ${counts.benedict}× Benedict, ${counts.fiona}× Fiona neu (${skipped} bereits vorhanden)`);
+      } else {
+        const target = invState.data.portfolios[invState.activePf];
+        const existing = new Set(target.map(x => x.id));
+        let added = 0;
+        parsed.txs.forEach(t => {
+          if (!existing.has(t.id)) { target.push(t); existing.add(t.id); added++; }
+        });
+        Object.assign(invState.data.prices, parsed.prices);
+        Object.assign(invState.data.hvpi, parsed.hvpi);
+        renderInvestTab();
+        toast(`${added} Käufe in "${invState.activePf}" importiert (${parsed.txs.length - added} bereits vorhanden)`);
+      }
       if (vaultPass) await persistVault();
       else toast("Tipp: Klicke auf '🔓 Schutz', um die Daten verschlüsselt im Tresor zu speichern!");
     } catch (err) {
