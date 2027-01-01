@@ -833,8 +833,10 @@ $("#fgBtn").onclick = ev => {
   if(!db.sheetUrl){ ev.preventDefault(); toast("Zuerst Google Sheets einrichten."); }
 };
 $("#fgFile").onchange = async ev => {
-  const f = ev.target.files[0]; ev.target.value=""; if(!f) return;
-  const st = $("#fgStatus"); st.textContent = "Lese Datei …";
+  const f = ev.target.files && ev.target.files[0];
+  const st = $("#fgStatus");
+  if(!f){ st.textContent = "Keine Datei erhalten (Tipp: Datei auf iPhone/Downloads sichern und dort wählen)."; return; }
+  st.textContent = "Lese Datei …";
   try{
     const X = await loadXLSX();
     const wb = X.read(await f.arrayBuffer(), {type:"array"});
@@ -846,9 +848,13 @@ $("#fgFile").onchange = async ev => {
     // Excel-Datumszahlen (Buchungstag) zeitzonensicher in JJJJ-MM-TT umwandeln
     const serial = v => { const d = new Date(Math.round((v-25569)*864e5)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`; };
     const dateCols = header.map(h => /^(Buchungstag|Valuta|Datum)/i.test(h));
-    const rows = all.slice(hi+1).filter(r=>r.some(c=>c!=="")).map(r=>header.map((_,i)=>
+    const tagCol = header.indexOf("Buchungstag");
+    const minDate = `${new Date().getFullYear()-1}-01-01`;
+    const parsed = all.slice(hi+1).filter(r=>r.some(c=>c!=="")).map(r=>header.map((_,i)=>
       dateCols[i] && typeof r[i]==="number" ? serial(r[i]) : cellOut(r[i])));
-    st.textContent = `${rows.length} Buchungen gelesen, sende …`;
+    const toIso = v => { const s = String(v||""); const m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/); return m ? `${m[3]}-${pad(m[2])}-${pad(m[1])}` : s.slice(0,10); };
+    const rows = (parsed.length > 400 && tagCol >= 0) ? parsed.filter(r => { const d = toIso(r[tagCol]); return !d || d >= minDate; }) : parsed;
+    st.textContent = `${rows.length} von ${parsed.length} Buchungen gelesen, sende …`;
     const r = await fetch(db.sheetUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
                                       body:JSON.stringify({token:db.sheetToken, finanzguru:{header, rows}})});
     const j = await r.json();
@@ -859,6 +865,8 @@ $("#fgFile").onchange = async ev => {
     toast(`${j.finanzguru.neu} neue Buchungen übernommen`);
   }catch(err){
     st.textContent = "Fehler: " + (err && err.message || err);
+  }finally{
+    ev.target.value = "";
   }
 };
 function afterChange(){ if(db.sheetUrl){ db.syncPending = true; save(); syncSheet(false); } }
